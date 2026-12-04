@@ -11,6 +11,9 @@ from typing import Literal
 from .readers.base import Track
 
 BEATS_PER_BAR = 4
+# Libraries store the length in whole seconds (rekordbox Length, XML TotalTime), so a cue in the file's last second can
+# sit past it; without this slack such tracks were flagged as out of order.
+LENGTH_SLACK = 1.0
 
 CueMode = Literal["fade", "startEnd", "none"]
 TempoMode = Literal["original", "fixed", "shift"]
@@ -145,7 +148,7 @@ def _resolve_fade(track: Track, s: Settings) -> Timed:
     d = kd if kd is not None else track.length
     b = kb if kb is not None else a
     c = kc if kc is not None else d
-    if not (a <= b <= c <= d <= track.length):
+    if not (a <= b <= c <= d <= track.length + LENGTH_SLACK):
         return _fallback(track, s, "cues out of order, used start and end")
     if kd is None:
         return Timed(track, a, b, c, d, "to the track end")
@@ -160,7 +163,7 @@ def _resolve_start_end(track: Track, s: Settings) -> Timed:
         return _fallback(track, s, _no_cues(s))
     a = start.at if start else 0.0
     d = end.at if end else track.length
-    if not (a < d <= track.length):
+    if not (a < d <= track.length + LENGTH_SLACK):
         return _fallback(track, s, "cues out of order, used start and end")
     fade = _bars(s.fade_bars, track)
     if fade is None:

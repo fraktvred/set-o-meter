@@ -62,6 +62,12 @@ def test_cue_past_the_track_end_counts_as_out_of_order():
     assert resolve(cued("Underpass", 300, 0, 30, 280, 310), FADE).why.startswith("cues out of order")
 
 
+def test_cue_in_the_last_second_is_fine_though_lengths_are_whole_seconds():
+    t = resolve(cued("Underpass", 300, 0, 30, 280, 300.6), FADE)
+    assert (t.d, t.why) == (300.6, "")
+    assert resolve(cued("Underpass", 300, a=2, d=300.6), Settings(mode="startEnd")).why == ""
+
+
 def test_missing_d_plays_to_the_track_end():
     t = resolve(cued("Ferngas", 410, 0, 32, 372), FADE)
     assert t.d == 410
