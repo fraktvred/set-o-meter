@@ -5,7 +5,7 @@ import json
 
 from set_o_meter import libraries
 from set_o_meter.app import Api
-from set_o_meter.readers.base import Cue, Kind, Playlist, Track
+from set_o_meter.readers.base import Cue, Kind, LibraryMissing, LibraryUnreadable, Playlist, Track
 
 
 def demo() -> Api:
@@ -127,6 +127,27 @@ def test_a_reload_names_the_changed_and_added_rows(monkeypatch, tmp_path):
     view = api.read_playlist("p")
     assert (view["changed"], view["added"]) == ([1], [3])
     assert api.check()["changed"] is False
+
+
+def test_a_library_that_fails_gives_an_error_screen_and_never_a_change(monkeypatch, tmp_path):
+    api, lib = fake(monkeypatch, tmp_path, ["a", "b"])
+    api.read_playlist("p")
+    kind = libraries.KINDS["fake"]
+    for error, answer in [
+        (LibraryMissing(), {"error": "noLibrary"}),
+        (LibraryUnreadable("new key"), {"error": "dbChanged", "detail": "new key"}),
+    ]:
+
+        def fail(path, error=error):
+            raise error
+
+        monkeypatch.setattr(kind, "open", fail)
+        assert api.open_library() == answer
+        assert api.read_playlist("p") == answer
+        assert api.check() == {"changed": False, "playlists": None}
+    monkeypatch.setattr(kind, "open", lambda path: lib)
+    monkeypatch.setattr(lib, "playlists", lambda: 1 / 0)  # a read that breaks halfway, e.g. a locked database
+    assert api.check() == {"changed": False, "playlists": None}
 
 
 def test_unknown_settings_are_refused():

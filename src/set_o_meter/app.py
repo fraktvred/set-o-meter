@@ -13,11 +13,12 @@ import argparse
 import subprocess
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import engine, libraries
 from .demo import DemoKind
-from .readers.base import OS, LibraryMissing, LibraryUnreadable, Track
+from .readers.base import OS, LibraryMissing, LibraryUnreadable, Playlist, Track
 from .store import Store, default_path
 from .watch import SETTLE, Watcher
 
@@ -124,6 +125,16 @@ def compare(before: list[Track], after: list[Track]) -> tuple[list[int], list[in
     return changed, added
 
 
+@dataclass(frozen=True)
+class Snapshot:
+    """One read of the library (`Api._read`)."""
+
+    software: str
+    cue_names: tuple[str, ...]
+    playlists: list[Playlist]
+    tracks: list[Track] | None  # the asked-for playlist's tracks; None when none was asked for or it is gone
+
+
 class Api:
     def __init__(self, demo: bool = False, store_path: Path | None = None):
         self._lock = threading.Lock()
@@ -133,9 +144,8 @@ class Api:
         if demo:
             self._settings.update(library={"id": DemoKind.id, "path": None}, setupDone=True)
         self._window = None
-        self._tracks: list[Track] = []
+        self._tracks: list[Track] = []  # the shown playlist as last read: `check` compares a new read against it
         self._playlist_id: str | None = None
-        self._shown = None  # what the window shows: playlists and tracks, to tell a real change from a write
         self._watcher: Watcher | None = None
         self._watched: str | None = None  # the library key the watcher is for
         self._read_done = 0.0  # when our own last read ended: the file events it caused are not a change
@@ -180,12 +190,25 @@ class Api:
     def _kind(self):
         return libraries.kind(self._library().get("id", ""))
 
-    def _open(self):
-        return self._kind().open(self._library().get("path"))
-
-    def _closed(self, reader) -> None:
-        reader.close()
-        self._read_done = time.monotonic()
+    def _read(self, playlist_id: str | None = None) -> Snapshot | dict:
+        """Open the library afresh, read it, close it. Every read goes through here: a long-lived session would keep
+        its old snapshot, and the close time tells `_library_written` which file events were our own. The caller holds
+        the lock. A library that can't be opened comes back as the page's error answer; an error while reading is
+        raised."""
+        try:
+            reader = self._kind().open(self._library().get("path"))
+        except LibraryMissing:
+            return {"error": "noLibrary"}
+        except LibraryUnreadable as e:
+            return {"error": "dbChanged", "detail": str(e)}
+        try:
+            playlists = reader.playlists()
+            listed = playlist_id in {p.id for p in playlists}
+            tracks = reader.tracks(playlist_id) if listed else None
+        finally:
+            reader.close()
+            self._read_done = time.monotonic()
+        return Snapshot(reader.software, tuple(reader.cue_names), playlists, tracks)
 
     def choose_file(self, lib_id: str) -> str | None:
         """The file dialog for a library's file. Returns the path, or None when cancelled."""
@@ -216,23 +239,16 @@ class Api:
         """Open the chosen library and list its playlists. Errors come back as a screen name, never raised."""
         started = time.monotonic()
         with self._lock:
-            try:
-                reader = self._open()
-            except LibraryMissing:
-                return {"error": "noLibrary"}
-            except LibraryUnreadable as e:
-                return {"error": "dbChanged", "detail": str(e)}
-            try:
-                playlists = reader.playlists()
-            finally:
-                self._closed(reader)
+            snap = self._read()
+            if isinstance(snap, dict):
+                return snap
             last = self._memory().get("lastPlaylist")
             self._store.save()
         self._watch()
         return {
-            "software": reader.software,
-            "cueNames": list(reader.cue_names),
-            "playlists": [_playlist(p) for p in playlists],
+            "software": snap.software,
+            "cueNames": list(snap.cue_names),
+            "playlists": [_playlist(p) for p in snap.playlists],
             "lastPlaylist": last,
             "seconds": time.monotonic() - started,
         }
@@ -244,33 +260,24 @@ class Api:
         `lineReset`, the name of the track a saved line followed when that track is gone from the playlist."""
         lib = self._library()
         with self._lock:
-            try:
-                reader = self._open()
-                try:
-                    playlists = reader.playlists()
-                    if playlist_id not in {p.id for p in playlists}:
-                        return {"error": "gone"}
-                    tracks = reader.tracks(playlist_id)
-                finally:
-                    self._closed(reader)
-            except LibraryMissing:
-                return {"error": "noLibrary"}
-            except LibraryUnreadable as e:
-                return {"error": "dbChanged", "detail": str(e)}
+            snap = self._read(playlist_id)
+            if isinstance(snap, dict):
+                return snap
+            if snap.tracks is None:
+                return {"error": "gone"}
+            tracks = snap.tracks
             changed, added = compare(self._tracks, tracks) if playlist_id == self._playlist_id else ([], [])
             self._tracks, self._playlist_id = tracks, playlist_id
-            self._shown = tracks
             mem = self._memory()
             mem["lastPlaylist"] = playlist_id
             cut, reset = self._saved_line(mem["lines"], playlist_id)
             self._store.save()
-            software = reader.software
-            name = next(p.name for p in playlists if p.id == playlist_id)
+            name = next(p.name for p in snap.playlists if p.id == playlist_id)
         source = self._kind().source(lib.get("path"))
         view = self.view(cut)
-        view.update(playlists=[_playlist(p) for p in playlists], changed=changed, added=added, lineReset=reset)
+        view.update(playlists=[_playlist(p) for p in snap.playlists], changed=changed, added=added, lineReset=reset)
         view["log"] = [
-            ["library", software],
+            ["library", snap.software],
             [source, "open"],
             ["playlist", name],
             ["tracks", str(view["count"])],
@@ -315,16 +322,13 @@ class Api:
             if self._playlist_id is None:
                 return {"changed": False, "playlists": None}
             try:
-                reader = self._open()
-                try:
-                    playlists = reader.playlists()
-                    ids = {p.id for p in playlists}
-                    tracks = reader.tracks(self._playlist_id) if self._playlist_id in ids else None
-                finally:
-                    self._closed(reader)
+                snap = self._read(self._playlist_id)
             except Exception:
+                snap = None
+            if not isinstance(snap, Snapshot):
                 return {"changed": False, "playlists": None}
-            return {"changed": tracks != self._shown, "playlists": [_playlist(p) for p in playlists]}
+            # tracks None: the playlist is gone, which is a change too
+            return {"changed": snap.tracks != self._tracks, "playlists": [_playlist(p) for p in snap.playlists]}
 
     def _watch(self) -> None:
         key = self._library_key()
