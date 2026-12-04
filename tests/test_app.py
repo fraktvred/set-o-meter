@@ -3,7 +3,9 @@ bridge carries."""
 
 import json
 
+from set_o_meter import libraries
 from set_o_meter.app import Api
+from set_o_meter.readers.base import Cue, Playlist, Track
 
 
 def demo() -> Api:
@@ -50,6 +52,73 @@ def test_dash_track_first_gives_an_empty_set():
 
 def test_a_missing_playlist_reports_gone():
     assert demo().read_playlist("nope") == {"error": "gone"}
+
+
+class FakeLibrary:
+    """A library whose one playlist the test edits between reads, as a DJ would in their software."""
+
+    software, cue_names = "rekordbox 7", ("Hot cue A",)
+
+    def __init__(self, titles):
+        self.titles = titles
+
+    def playlists(self):
+        return [Playlist("p", ("Sets", "Invented"), len(self.titles))]
+
+    def tracks(self, playlist_id):
+        cue = (Cue("Hot cue A", 1.0, False),)
+        return [
+            Track(t.rstrip("*"), "Artist", 300.0, 124.0, cue if t.endswith("*") else (), id=t.rstrip("*"))
+            for t in self.titles
+        ]
+
+    def close(self):
+        pass
+
+
+def fake(monkeypatch, tmp_path, titles):
+    lib = FakeLibrary(titles)
+    monkeypatch.setattr(libraries, "open_reader", lambda *_: lib)
+    api = Api(store_path=tmp_path / "state.json")
+    api.save_settings({"library": {"id": "fake", "path": None}, "setupDone": True})
+    return api, lib
+
+
+def test_settings_survive_a_restart_and_a_broken_file_starts_over(tmp_path):
+    path = tmp_path / "state.json"
+    Api(store_path=path).save_settings({"target": 90, "mode": "none"})
+    assert Api(store_path=path)._settings["target"] == 90
+    path.write_text('{"settings": {"target": "ninety", "mode": "fade"}}')
+    assert (Api(store_path=path)._settings["target"], Api(store_path=path)._settings["mode"]) == (60, "fade")
+    path.write_text("not json")
+    assert Api(store_path=path)._settings == Api()._settings
+
+
+def test_the_line_follows_its_track_and_resets_when_it_is_removed(monkeypatch, tmp_path):
+    api, lib = fake(monkeypatch, tmp_path, ["a", "b", "c", "d"])
+    assert api.open_library()["firstRead"] is True
+    api.read_playlist("p")
+    api.set_line(2)  # after "b"
+    lib.titles = ["c", "a", "d", "b"]
+    api2 = Api(store_path=tmp_path / "state.json")  # a restart: the line comes from the file
+    assert api2.open_library()["lastPlaylist"] == "p"
+    assert api2.read_playlist("p")["cut"] == 4
+    lib.titles = ["c", "a", "d"]
+    view = api2.read_playlist("p")
+    assert (view["cut"], view["lineReset"]) == (3, "b")
+    assert api2.read_playlist("p")["lineReset"] is None  # said once, then forgotten
+
+
+def test_a_reload_names_the_changed_and_added_rows(monkeypatch, tmp_path):
+    api, lib = fake(monkeypatch, tmp_path, ["a", "b", "c"])
+    api.open_library()
+    api.read_playlist("p")
+    assert api.check() is False
+    lib.titles = ["a", "b*", "c", "x"]
+    assert api.check() is True
+    view = api.read_playlist("p")
+    assert (view["changed"], view["added"]) == ([1], [3])
+    assert api.check() is False
 
 
 def test_unknown_settings_are_refused():

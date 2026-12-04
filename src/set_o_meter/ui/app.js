@@ -20,7 +20,7 @@ const logLine = (label, value) => label + ' ' + '.'.repeat(Math.max(3, 33 - labe
 
 const S = {
   os: 'mac', settings: {}, libs: [], software: '', cueNames: HOT, playlists: [], pid: null,
-  view: null, cut: null, cuts: {}, // cuts: the moved line per playlist id (kept on disk from step 4)
+  view: null, cut: null, // a moved line is saved by Python (`set_line`) and comes back with each read
   hov: null, warnOpen: false, dragging: false, readLibrary: null, seq: 0, prevTotal: undefined,
   setup: null, // null, or {mode: 'setup' | 'settings', step: 'library' | 'cues' | 'tempo', changed: Set}
   picker: { open: false, hl: 0, items: [] }, boot: null, copyTimer: 0, ver: {},
@@ -64,20 +64,20 @@ function setPickerLabel() {
 
 async function openLibrary() {
   closePicker();
-  const first = S.readLibrary !== libKey();
-  const sequence = first && S.settings.startupSequence && !still.matches;
   show('loading'); setStatus('#8a6cff', 'reading');
-  const boot = startLoading(sequence);
+  let boot = startLoading(false);
   const lib = await api().open_library();
   if (lib.error) { stopLoading(); return showMsg(lib.error, lib.detail); }
+  // Opening takes well under the 500 ms before plain loading shows, so the sequence can still start cleanly here.
+  const sequence = lib.firstRead && S.settings.startupSequence && !still.matches;
+  if (sequence) boot = startLoading(true);
   S.software = lib.software; S.cueNames = lib.cueNames; S.playlists = lib.playlists;
   boot.lines = [['library', lib.software]];
-  if (!currentPlaylist()) S.pid = S.playlists.length ? S.playlists[0].id : null;
+  if (!currentPlaylist()) S.pid = (S.playlists.find(p => p.id === lib.lastPlaylist) || S.playlists[0] || {}).id ?? null;
   setPickerLabel();
   if (!S.pid) { stopLoading(); return showMsg('noPlaylists'); }
-  let view = await api().read_playlist(S.pid);
+  const view = await api().read_playlist(S.pid);
   if (view.error) { stopLoading(); return showMsg(view.error, view.detail); }
-  if (S.cuts[S.pid] != null) view = await api().view(S.cuts[S.pid]);
   S.readLibrary = libKey();
   boot.lines = view.log || boot.lines; boot.view = view;
   if (!sequence) { stopLoading(); landOnSet(view, false); }
@@ -208,6 +208,11 @@ async function requestView(cut) {
 
 function applyView(view, fresh) {
   S.view = view; S.cut = view.cut;
+  if (fresh) {
+    $('updatedNote').hidden = true;
+    $('notice').hidden = !view.lineReset;
+    if (view.lineReset) $('noticeText').innerHTML = lineResetText(view.lineReset, view.hasMarker);
+  }
   if (view.cut === 0 && view.count > 0) { show('empty'); renderEmpty(); return; }
   show('set');
   if (fresh) buildRows();
@@ -219,6 +224,8 @@ function renderEmpty() {
   $('emptyCount').textContent = '0 of ' + v.count;
   $('emptyRows').innerHTML = v.rows.slice(0, 3).map(r => esc(fmt(r.start) + '  ' + r.name)).join('<br>') + (v.count > 3 ? '<br>…' + (v.count - 3) + ' more' : '');
 }
+const lineResetText = (name, hasMarker) => 'The track your set ended after, ' + esc(name) + ', was removed from the playlist. The line went back to ' +
+  (hasMarker ? 'the <span class="m">-----</span> track.' : 'the end.');
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function buildRows() {
@@ -361,8 +368,7 @@ function setCut(c, follow) {
   requestView(c).then(rememberCut);
 }
 function rememberCut() {
-  if (S.dragging) return;
-  if (S.cut === S.view.defaultCut) delete S.cuts[S.pid]; else S.cuts[S.pid] = S.cut;
+  if (!S.dragging) api().set_line(S.cut === S.view.defaultCut ? null : S.cut);
 }
 function checkLine() {
   const w = $('tracks'), top = PAD + S.cut * ROW;
@@ -440,28 +446,54 @@ function renderPicker() {
   $('lists').querySelector('.mi.on')?.scrollIntoView({ block: 'nearest' });
 }
 
-async function switchPlaylist(pid) {
+// `updated`: a reload the app did by itself on focus, which says what changed instead of only redrawing.
+async function switchPlaylist(pid, updated) {
   closePicker();
-  $('pickerBtn').style.boxShadow = '';
-  const same = pid === S.pid, keepCut = same ? S.cut : S.cuts[pid];
+  $('pickerBtn').style.boxShadow = ''; $('stale').hidden = true;
+  const same = pid === S.pid;
   S.pid = pid; setPickerLabel();
   if (!same) S.warnOpen = false; // the timing-notes fold-out starts closed on another playlist
-  if (!$('set').hidden) $('total').style.color = '#9a948e'; // the old number dims while it reads
+  if (!$('set').hidden && !updated) $('total').style.color = '#9a948e'; // the old number dims while it reads
   const slow = setTimeout(() => {
     $('sweep').hidden = false;
     if (!$('set').hidden) $('subtitle').textContent = 'Reading ' + currentPlaylist().path.at(-1) + '…';
   }, SLOW);
-  let view = await api().read_playlist(pid);
-  if (!view.error && keepCut != null) view = await api().view(keepCut);
+  const view = await api().read_playlist(pid);
   clearTimeout(slow); $('sweep').hidden = true;
   if (view.error) return showMsg(view.error, view.detail);
+  S.playlists = view.playlists; setPickerLabel();
   setStatus('#f8f5f2', S.software);
   if ($('set').hidden) S.prevTotal = undefined; // a delta only beside a number that was on screen
   applyView(view, true);
+  if (updated && !$('set').hidden) showUpdated(view);
 }
 async function reload() {
   if (S.pid && (!$('set').hidden || !$('empty').hidden)) switchPlaylist(S.pid);
   else if (!$('msg').hidden) openLibrary();
+}
+
+const now = () => { const d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+const trackList = ns => ns.length === 1 ? 'track ' + ns[0] : 'tracks ' + ns.slice(0, -1).join(', ') + ' and ' + ns.at(-1);
+function showUpdated(view) {
+  const at = now(), changed = view.changed.map(i => i + 1), added = view.added.map(i => i + 1);
+  const what = [changed.length && 'new cues on ' + trackList(changed), added.length && trackList(added) + ' added'].filter(Boolean).join(', ');
+  $('updatedNote').textContent = 'Updated from ' + libShort() + ' at ' + at + (what ? ': ' + what + '.' : '.');
+  $('updatedNote').hidden = false;
+  S.flip = S.flip === '1' ? '2' : '1'; // a different animation name each time, so the blink and glow replay
+  setStatus('#f8f5f2', 'updated ' + at, 'blink' + S.flip);
+  $('rows').querySelectorAll('.row').forEach((el, i) => replay(el, 'band', view.changed.includes(i) || view.added.includes(i) ? S.flip : ''));
+}
+
+// The watcher found a write that changed what this window shows. With the window in front the user may be mid-drag,
+// so it only offers a reload; in the background nothing happens until focus, which reloads by itself.
+window.libraryChanged = () => {
+  if (!document.hasFocus() || $('set').hidden || S.dragging) return;
+  $('stale').hidden = false; document.querySelector('#stale .libShort').textContent = libShort();
+  setStatus('#ff9e66', 'changed'); $('total').style.color = '#9a948e';
+};
+async function onFocus() {
+  if (S.setup || S.boot || S.dragging || !S.pid || ($('set').hidden && $('empty').hidden)) return;
+  if (await api().check()) switchPlaylist(S.pid, true);
 }
 
 // --- Setup and Settings ------------------------------------------------------------------------------------------------
@@ -588,6 +620,7 @@ async function setupNext() {
   const { mode, step, changed: ch } = S.setup;
   if (mode === 'setup' && step !== 'tempo') { S.setup.step = STEPS[STEPS.indexOf(step) + 1]; return renderSetup(); }
   S.setup = null;
+  if (!S.settings.setupDone) await saveSettings({ setupDone: true });
   if (ch.has('library') || !S.readLibrary || $('set').hidden && $('empty').hidden) return openLibrary();
   show('set'); setStatus('#f8f5f2', S.software);
   if ([...ch].some(k => k !== 'startupSequence')) switchPlaylist(S.pid);
@@ -626,7 +659,7 @@ function wire() {
     if (e.key === 'Escape') { e.target.value = S.settings.target; e.target.blur(); }
   };
   $('warnBtn').onclick = () => { S.warnOpen = !S.warnOpen; renderWarns(); };
-  $('reset').onclick = () => { delete S.cuts[S.pid]; requestView(null); };
+  $('reset').onclick = () => { api().set_line(null); requestView(null); };
   $('numbered').onclick = async () => { await saveSettings({ numbered: !S.settings.numbered }); renderSet(); };
   $('copy').onclick = copy;
   $('noticeOk').onclick = () => { $('notice').hidden = true; };
@@ -646,12 +679,13 @@ function wire() {
   line.onpointerup = line.onpointercancel = endDrag;
   line.onkeydown = e => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); setCut(S.cut + d, true); } };
   // From the empty state the line can only go down: one step brings the set view back.
-  $('emptyLine').onclick = () => requestView(1).then(() => { S.cuts[S.pid] = 1; });
+  $('emptyLine').onclick = () => requestView(1).then(() => api().set_line(1));
   $('emptyLine').onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); $('emptyLine').click(); } };
 
   $('skip').onclick = finishSequence;
   document.addEventListener('pointerdown', () => { if (S.boot?.sequence) finishSequence(); }, true);
   document.addEventListener('keydown', onKey);
+  window.addEventListener('focus', onFocus);
 }
 
 function onKey(e) {
@@ -669,8 +703,8 @@ function onKey(e) {
 // The preview server (python -m set_o_meter.preview) can force a state the design shows, for screenshots.
 const FORCE = {
   stale: () => { $('stale').hidden = false; document.querySelector('#stale .libShort').textContent = libShort(); setStatus('#ff9e66', 'changed'); $('total').style.color = '#9a948e'; },
-  updated: () => { $('updatedNote').hidden = false; $('updatedNote').textContent = 'Updated from ' + libShort() + ' at 09:52: new cues on tracks 5 and 7.'; setStatus('#f8f5f2', 'updated 09:52', 'blink1'); },
-  lineReset: () => { $('notice').hidden = false; $('noticeText').innerHTML = 'The track your set ended after, Driftwerk, was removed from the playlist. The line went back to the <span class="m">-----</span> track.'; },
+  updated: () => showUpdated({ changed: [4, 6], added: [] }),
+  lineReset: () => { $('notice').hidden = false; $('noticeText').innerHTML = lineResetText('Driftwerk', true); },
   gone: () => showMsg('gone'), dbChanged: () => showMsg('dbChanged'), noLibrary: () => showMsg('noLibrary'),
   picker: () => openPicker(), notesOpen: () => { S.warnOpen = true; renderWarns(); }, settings: () => openSetup('settings'),
   setup: () => openSetup('setup'), hover: () => setHov(2), drag: () => { S.dragging = true; setCut(S.cut + 1); },
@@ -681,7 +715,7 @@ async function init() {
   const st = await api().start();
   S.os = st.os; S.settings = st.settings; S.libs = st.libraries;
   for (const el of document.querySelectorAll('.mod')) el.textContent = mod() + el.textContent;
-  if (S.settings.library) await openLibrary(); else await openSetup('setup');
+  if (S.settings.setupDone && S.settings.library) await openLibrary(); else await openSetup('setup');
   const force = new URLSearchParams(location.search).get('force');
   if (force && FORCE[force]) setTimeout(FORCE[force], S.boot ? 2000 : 50); // after the startup sequence
 }

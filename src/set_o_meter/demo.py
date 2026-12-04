@@ -51,7 +51,7 @@ def _track(row) -> Track:
             if at is not None
         )
     )
-    return Track(title, artist, float(length), 124.0, marks)
+    return Track(title, artist, float(length), 124.0, marks, id=f"{artist}/{title}")
 
 
 PLAYLISTS = {
@@ -73,3 +73,6 @@ class DemoReader:
 
     def tracks(self, playlist_id: str) -> list[Track]:
         return [_track(row) for row in PLAYLISTS[playlist_id][1]]
+
+    def close(self) -> None:
+        pass

@@ -11,7 +11,7 @@ names, small functions, comments that say why. Record every non-obvious decision
 
 - Python 3.12 and uv. `src/set_o_meter/` is the package.
 - The UI is plain HTML, CSS and JS with no framework, in a pywebview window. Python exposes a small JS API: libraries,
-  playlists, read playlist, settings, copy tracklist. Inter and Geist Mono are bundled locally, never loaded from the web.
+  playlists, read playlist, settings, the set-end line, a change check, copy tracklist. watchdog watches the library. Inter and Geist Mono are bundled locally, never loaded from the web.
 - Readers sit behind one interface (`readers/base.py`) and return tracks with length, BPM, every cue and playlist order.
   **Readers never write to a library.**
 
@@ -34,8 +34,25 @@ names, small functions, comments that say why. Record every non-obvious decision
   serves the page to a normal browser on the same demo library for screenshots; `?force=<state>` shows a state the
   demo can't reach by itself (`FORCE` in `app.js`: stale, updated, lineReset, gone, dbChanged, noLibrary, …). The
   preview can't show the native file dialog, the clipboard or real keyboard shortcuts: check those in the window.
-- Until step 4 (saved settings) settings live in memory: Setup runs on every launch, and a moved set end is kept per
-  playlist only while the app runs.
+- **Saved state** (`store.py`): one `state.json` in the OS settings folder (macOS `~/Library/Application Support/
+  Set-o-meter/`, Windows `%APPDATA%`, Linux `$XDG_CONFIG_HOME`), written atomically; a broken file or a bad value
+  falls back to the defaults. Per library (keyed `id:path`): the last playlist, whether it was ever read (the startup
+  sequence plays only then), and each playlist's moved line as the track it follows: track id plus which occurrence
+  (a playlist can hold a track twice), plus its title for the notice when that track is removed. The line is saved
+  only when it differs from the ----- default. `setupDone` is set by Setup's last step; until then every launch opens
+  Setup. `--demo`, the preview and the tests pass no path and never write the real file.
+- **Noticing changes** (`watch.py`): watchdog watches the library files' folders (rekordbox: `master.db` and
+  `master.db-wal`, which rekordbox writes first; XML: the file) and calls back once writes have been quiet for 2 s.
+  The callback only means "look again": `Api.check` rereads and compares playlists and tracks with what is shown.
+  A change with the window in front shows the stale bar (the user may be mid-drag); in the background nothing
+  happens until focus. Every window focus calls `check`, and a change reloads by itself with the "Updated from …"
+  note and the changed rows glowing (`read_playlist` returns `changed` and `added` rows against the previous read).
+- Our own reads cause no events on `master.db` when rekordbox is closed (checked on a real library). Events that end
+  within 3 s of our own read are ignored anyway, so a read can't trigger itself in a loop; a real write in that window
+  is caught on the next focus. **Untested:** events with rekordbox running, and the polling observer for libraries on
+  `/Volumes/`, network or USB drives (FSEvents/inotify don't see those; it polls every 30 s, guessed from the path).
+- macOS replays a folder's recent events when watching starts, so a watcher can fire once right after it starts;
+  `check` turns that into nothing.
 - Setup lists all six programs; the four without a reader yet can't be picked (they come with step 5).
 
 ## How a set is timed
@@ -76,7 +93,10 @@ bar markers more than as fade points.
   `get_playlist_contents` and are **untested** (no sample library had one).
 - **rekordbox XML** (`readers/rekordbox_xml.py`): standard library only. `POSITION_MARK Num` 0–7 = A–H, -1 a memory
   cue; `Type="4"` a loop; `Start` in seconds. `NODE Type` 0 folder, 1 playlist; `KeyType` 0 keys tracks by
-  `TrackID`, 1 by `Location`. Playlist ids are position paths ("0.3.1") since nodes have none.
+  `TrackID`, 1 by `Location`. Nodes have no id, so a playlist's id is its folder path and name joined by tabs (a
+  repeated name in one folder gets " #2"): it survives a re-export with playlists added elsewhere, unlike a position.
+  A track's id is its `Location` (TrackIDs may be renumbered between exports). rekordbox track ids are `djmdContent.ID`.
+  Readers return cues sorted by time.
 - `tests/test_real_library.py` is an opt-in smoke test over the local rekordbox library
   (`SET_O_METER_REAL_LIBRARY=1`); it prints counts only.
 

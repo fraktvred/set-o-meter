@@ -3,6 +3,10 @@
 Every number the page shows comes from `engine`; the page only formats and draws. pywebview runs API calls on worker
 threads, possibly at the same time, so all library access goes through one lock. Attributes that start with `_` are
 not exposed to the page.
+
+What persists (store.py): the settings, and per library the last playlist and each playlist's moved set-end line. The
+line is saved as the track it follows (its id, and which occurrence of it), not as a position, so it follows the
+track when the playlist is reordered.
 """
 
 import argparse
@@ -13,6 +17,8 @@ from pathlib import Path
 
 from . import engine, libraries
 from .readers.base import Track
+from .store import Store, default_path
+from .watch import SETTLE, Watcher
 
 UI = Path(__file__).parent / "ui" / "index.html"
 
@@ -29,7 +35,24 @@ DEFAULTS = {
     "target": 60,
     "numbered": False,
     "startupSequence": True,
+    "setupDone": False,  # set when Setup's last step reads the library; until then every launch opens Setup
 }
+CHOICES = {"mode": ("fade", "startEnd", "none"), "tempo": ("original", "fixed", "shift")}
+
+
+def valid_setting(key: str, value) -> bool:
+    """For the saved file, which a person may have edited: a bad value falls back to its default."""
+    if key == "library":
+        return value is None or (isinstance(value, dict) and isinstance(value.get("id"), str))
+    if key in CHOICES:
+        return value in CHOICES[key]
+    if key == "cueMap":
+        return isinstance(value, list) and len(value) == 4 and all(isinstance(v, str) for v in value)
+    default = DEFAULTS[key]
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
 
 # Fold-out labels: one short line per track; the full reason is the row's hover text.
 SHORT = [
@@ -80,15 +103,50 @@ def copy_to_clipboard(text: str) -> None:
     subprocess.run(cmd, input=data, check=True)
 
 
+def _playlist(p) -> dict:
+    return {"id": p.id, "path": list(p.path), "count": p.count}
+
+
+def occurrences(tracks: list[Track]) -> list[tuple[str, int]]:
+    """Each track as (id, which occurrence of that id): a playlist may hold the same track twice."""
+    seen: dict[str, int] = {}
+    keys = []
+    for t in tracks:
+        key = t.id or f"{t.artist}/{t.title}"
+        seen[key] = seen.get(key, 0) + 1
+        keys.append((key, seen[key]))
+    return keys
+
+
+def compare(before: list[Track], after: list[Track]) -> tuple[list[int], list[int]]:
+    """Rows (indexes into `after`'s set rows) whose track changed since `before`, and rows that are new."""
+    old = engine.split_entries(before).tracks
+    new = engine.split_entries(after).tracks
+    by_key = dict(zip(occurrences(old), old, strict=True))
+    changed, added = [], []
+    for i, (key, t) in enumerate(zip(occurrences(new), new, strict=True)):
+        if key not in by_key:
+            added.append(i)
+        elif by_key[key] != t:
+            changed.append(i)
+    return changed, added
+
+
 class Api:
-    def __init__(self, demo: bool = False):
+    def __init__(self, demo: bool = False, store_path: Path | None = None):
         self._lock = threading.Lock()
-        self._settings = dict(DEFAULTS)
+        self._store = Store(store_path)
+        saved = self._store.section("settings")
+        self._settings = {k: saved[k] if k in saved and valid_setting(k, saved[k]) else v for k, v in DEFAULTS.items()}
         if demo:
-            self._settings["library"] = {"id": "demo", "path": None}
+            self._settings.update(library={"id": "demo", "path": None}, setupDone=True)
         self._window = None
         self._tracks: list[Track] = []
         self._playlist_id: str | None = None
+        self._shown = None  # what the window shows: playlists and tracks, to tell a real change from a write
+        self._watcher: Watcher | None = None
+        self._watched: str | None = None  # the library key the watcher is for
+        self._read_done = 0.0  # when our own last read ended: the file events it caused are not a change
         self._copies = True  # the preview server turns this off: it must never write the system clipboard
 
     # --- setup and settings -------------------------------------------------------------------------------------------
@@ -105,7 +163,35 @@ class Api:
         if unknown:
             raise ValueError(f"unknown settings: {sorted(unknown)}")
         self._settings.update(changes)
+        self._store.data["settings"] = dict(self._settings)
+        self._store.save()
         return self._settings
+
+    def _library(self) -> dict:
+        return self._settings["library"] or {}
+
+    def _library_key(self) -> str:
+        lib = self._library()
+        return f"{lib.get('id', '')}:{lib.get('path') or ''}"
+
+    def _memory(self) -> dict:
+        """What is remembered for the current library: {"lastPlaylist": id, "lines": {playlist id: line}}."""
+        libs = self._store.section("libraries")
+        key = self._library_key()
+        if not isinstance(libs.get(key), dict):
+            libs[key] = {}
+        mem = libs[key]
+        if not isinstance(mem.get("lines"), dict):
+            mem["lines"] = {}
+        return mem
+
+    def _open(self):
+        lib = self._library()
+        return libraries.open_reader(lib.get("id", ""), lib.get("path"))
+
+    def _closed(self, reader) -> None:
+        reader.close()
+        self._read_done = time.monotonic()
 
     def choose_file(self, lib_id: str) -> str | None:
         """The file dialog for a library's file. Returns the path, or None when cancelled."""
@@ -126,45 +212,66 @@ class Api:
 
     def open_library(self) -> dict:
         """Open the chosen library and list its playlists. Errors come back as a screen name, never raised."""
-        lib = self._settings["library"] or {}
         started = time.monotonic()
         with self._lock:
+            first = self._library_key() not in self._store.section("libraries")
             try:
-                reader = libraries.open_reader(lib.get("id", ""), lib.get("path"))
+                reader = self._open()
             except libraries.LibraryMissing:
                 return {"error": "noLibrary"}
             except libraries.LibraryUnreadable as e:
                 return {"error": "dbChanged", "detail": str(e)}
-            playlists = reader.playlists()
+            try:
+                playlists = reader.playlists()
+            finally:
+                self._closed(reader)
+            last = self._memory().get("lastPlaylist")
+            self._store.save()
+        self._watch()
         return {
             "software": reader.software,
             "cueNames": list(reader.cue_names),
-            "playlists": [{"id": p.id, "path": list(p.path), "count": p.count} for p in playlists],
+            "playlists": [_playlist(p) for p in playlists],
+            "firstRead": first,  # the startup sequence plays only then
+            "lastPlaylist": last,
             "seconds": time.monotonic() - started,
         }
 
     def read_playlist(self, playlist_id: str) -> dict:
-        """Read one playlist afresh (the library may have changed since) and return its view at the default set end."""
-        lib = self._settings["library"] or {}
+        """Read one playlist afresh (the library may have changed since) and return its view at its saved set end.
+
+        Also: the playlist list (it may have changed too), the rows that changed since this playlist's last read, and
+        `lineReset`, the name of the track a saved line followed when that track is gone from the playlist."""
+        lib = self._library()
         with self._lock:
             try:
-                reader = libraries.open_reader(lib.get("id", ""), lib.get("path"))
-                ids = {p.id for p in reader.playlists()}
-                if playlist_id not in ids:
-                    return {"error": "gone"}
-                self._tracks = reader.tracks(playlist_id)
+                reader = self._open()
+                try:
+                    playlists = reader.playlists()
+                    if playlist_id not in {p.id for p in playlists}:
+                        return {"error": "gone"}
+                    tracks = reader.tracks(playlist_id)
+                finally:
+                    self._closed(reader)
             except libraries.LibraryMissing:
                 return {"error": "noLibrary"}
             except libraries.LibraryUnreadable as e:
                 return {"error": "dbChanged", "detail": str(e)}
-            self._playlist_id = playlist_id
+            changed, added = compare(self._tracks, tracks) if playlist_id == self._playlist_id else ([], [])
+            self._tracks, self._playlist_id = tracks, playlist_id
+            self._shown = (playlists, tracks)
+            mem = self._memory()
+            mem["lastPlaylist"] = playlist_id
+            cut, reset = self._saved_line(mem["lines"], playlist_id)
+            self._store.save()
             software = reader.software
-            name = next(p.name for p in reader.playlists() if p.id == playlist_id)
+            name = next(p.name for p in playlists if p.id == playlist_id)
         if lib.get("path"):
             source = Path(lib["path"]).name
         else:
             source = "master.db" if lib.get("id") == "rekordbox" else "library"
-        view = self.view(None)
+        view = self.view(cut)
+        view.update(playlists=[_playlist(p) for p in playlists], changed=changed, added=added, lineReset=reset)
         view["log"] = [
             ["library", software],
             [source, "open"],
@@ -175,6 +282,70 @@ class Api:
             ["total", engine.fmt(view["total"])],
         ]
         return view
+
+    # --- the set-end line ---------------------------------------------------------------------------------------------
+
+    def _saved_line(self, lines: dict, playlist_id: str) -> tuple[int | None, str | None]:
+        """The saved line as a set end, or (None, the name of its track) when that track has left the playlist."""
+        saved = lines.get(playlist_id)
+        if not isinstance(saved, dict):
+            return None, None
+        keys = occurrences(engine.split_entries(self._tracks).tracks)
+        if (saved.get("id"), saved.get("nth")) in keys:
+            return keys.index((saved["id"], saved["nth"])) + 1, None
+        del lines[playlist_id]
+        return None, str(saved.get("name", ""))
+
+    def set_line(self, cut: int | None) -> None:
+        """Remember where the user put the line in the current playlist; None or the ----- default forgets it."""
+        with self._lock:
+            entries = engine.split_entries(self._tracks)
+            lines = self._memory()["lines"]
+            if cut is None or cut == entries.default_cut or not 0 < cut <= len(entries.tracks):
+                lines.pop(self._playlist_id, None)
+            else:
+                key, nth = occurrences(entries.tracks)[cut - 1]
+                lines[self._playlist_id] = {"id": key, "nth": nth, "name": entries.tracks[cut - 1].title}
+            self._store.save()
+
+    # --- noticing changes ---------------------------------------------------------------------------------------------
+
+    def check(self) -> bool:
+        """Whether the library now differs from what the window shows. The page asks on every focus; the watcher asks
+        after a write. A failed read counts as no change: the next reload shows the error."""
+        with self._lock:
+            if self._playlist_id is None:
+                return False
+            try:
+                reader = self._open()
+                try:
+                    playlists = reader.playlists()
+                    ids = {p.id for p in playlists}
+                    tracks = reader.tracks(self._playlist_id) if self._playlist_id in ids else None
+                finally:
+                    self._closed(reader)
+            except Exception:
+                return False
+            return (playlists, tracks) != self._shown
+
+    def _watch(self) -> None:
+        key = self._library_key()
+        if key == self._watched:
+            return
+        if self._watcher:
+            self._watcher.stop()
+        lib = self._library()
+        files = libraries.library_files(lib.get("id", ""), lib.get("path"))
+        self._watcher = Watcher(files, self._library_written) if files else None
+        self._watched = key
+
+    def _library_written(self) -> None:
+        # Opening master.db makes SQLite create and remove its -wal file: events that end with our own read are ours.
+        # shortcut: a real write in the same 3 s is missed too; the check on the next focus still catches it.
+        if time.monotonic() - self._read_done < SETTLE + 1:
+            return
+        if self.check() and self._window:
+            self._window.evaluate_js("libraryChanged()")
 
     def view(self, cut: int | None) -> dict:
         """Everything the main screen draws for a set end; `cut` None means the ----- default."""
@@ -243,7 +414,7 @@ def main() -> None:
 
     import webview
 
-    api = Api(demo=args.demo)
+    api = Api(demo=args.demo, store_path=None if args.demo else default_path())  # the demo never saves
     api._window = webview.create_window(
         "Set-o-meter",
         str(UI),

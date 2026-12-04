@@ -12,6 +12,7 @@ requires-python = ">=3.12"
 dependencies = [
     "pyrekordbox>=0.5,<0.6",
     "pywebview>=6",
+    "watchdog>=6",
 ]
 
 [project.scripts]

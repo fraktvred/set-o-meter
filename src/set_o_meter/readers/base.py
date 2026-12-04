@@ -18,6 +18,7 @@ class Track:
     length: float = 0.0  # seconds; 0 when the library doesn't know it (streams, broken files)
     bpm: float = 0.0  # 0 when not analysed
     cues: tuple[Cue, ...] = field(default=())
+    id: str = ""  # the library's own id for the track: the saved set-end line follows it, not a position
 
     def cue(self, name: str) -> Cue | None:
         return next((c for c in self.cues if c.name == name), None)
@@ -41,5 +42,8 @@ class Reader(Protocol):
     def playlists(self) -> list[Playlist]: ...
 
     def tracks(self, playlist_id: str) -> list[Track]:
-        """The playlist's entries in playlist order, `-----` set-end tracks included."""
+        """The playlist's entries in playlist order, `-----` set-end tracks included. Cues sorted by time, so two reads
+        of an unchanged playlist compare equal."""
         ...
+
+    def close(self) -> None: ...

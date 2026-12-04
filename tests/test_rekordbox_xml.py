@@ -62,7 +62,7 @@ def test_reads_hot_cues_by_letter_and_skips_memory_cues(tmp_path):
     assert [(c.name, c.at, c.loop) for c in track.cues] == [
         ("Hot cue A", 4, False),
         ("Hot cue B", 36, False),
+        ("Hot cue H", 200, False),  # cues come sorted by time, whatever their letter
         ("Hot cue C", 365, True),
         ("Hot cue D", 397, False),
-        ("Hot cue H", 200, False),
     ]

@@ -69,7 +69,8 @@ class RekordboxReader:
                 artist=c.Artist.Name if c.Artist else "",
                 length=float(c.Length or 0),
                 bpm=(c.BPM or 0) / 100,  # stored as BPM × 100
-                cues=tuple(cues.get(c.ID, ())),
+                cues=tuple(sorted(cues.get(c.ID, ()), key=lambda cue: (cue.at, cue.name))),
+                id=str(c.ID),
             )
             for c in contents
         ]

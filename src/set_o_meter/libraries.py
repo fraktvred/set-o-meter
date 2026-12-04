@@ -72,6 +72,17 @@ def available(chosen: dict | None) -> list[dict]:
     return rows
 
 
+def library_files(lib_id: str, path: str | None) -> list[Path]:
+    """The files whose writes mean the library may have changed."""
+    if lib_id == "rekordbox":
+        db = Path(path) if path else (rekordbox_db() or (None,))[0]
+        # rekordbox writes to SQLite's write-ahead file first and folds it into master.db later
+        return [db, db.with_name(db.name + "-wal")] if db else []
+    if lib_id == "rekordboxXml" and path:
+        return [Path(path)]
+    return []
+
+
 def open_reader(lib_id: str, path: str | None) -> Reader:
     if lib_id == "demo":
         from .demo import DemoReader

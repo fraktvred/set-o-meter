@@ -29,7 +29,9 @@ def _track(el: ET.Element) -> Track:
         artist=el.get("Artist", ""),
         length=_float(el.get("TotalTime")),
         bpm=_float(el.get("AverageBpm")),
-        cues=tuple(cues),
+        cues=tuple(sorted(cues, key=lambda c: (c.at, c.name))),
+        # The file's location, not TrackID: it is the one thing sure to stay the same in the next export.
+        id=el.get("Location", "") or el.get("TrackID", ""),
     )
 
 
@@ -43,20 +45,27 @@ class RekordboxXmlReader:
         tracks = collection.findall("TRACK") if collection is not None else []
         self._by_id = {el.get("TrackID"): el for el in tracks}
         self._by_location = {el.get("Location"): el for el in tracks}
-        # Playlist ids are the node's position path ("0.3.1"): XML nodes have no id of their own.
+        # XML nodes have no id of their own, so a playlist's id is its folder path and name: unlike its position, that
+        # survives a re-export with playlists added elsewhere. A repeated name in one folder gets " #2", " #3".
         self._nodes: dict[str, tuple[tuple[str, ...], ET.Element]] = {}
         top = root.find("PLAYLISTS/NODE")  # the unnamed ROOT folder
         if top is not None:
-            self._walk(top, (), "")
+            self._walk(top, ())
 
-    def _walk(self, folder: ET.Element, path: tuple[str, ...], key: str) -> None:
-        for i, node in enumerate(folder.findall("NODE")):
-            node_key = f"{key}.{i}" if key else str(i)
+    def _walk(self, folder: ET.Element, path: tuple[str, ...]) -> None:
+        for node in folder.findall("NODE"):
             node_path = (*path, node.get("Name", ""))
             if node.get("Type") == FOLDER:
-                self._walk(node, node_path, node_key)
+                self._walk(node, node_path)
             elif node.get("Type") == PLAYLIST:
-                self._nodes[node_key] = (node_path, node)
+                key, n = "\t".join(node_path), 1
+                while key in self._nodes:
+                    n += 1
+                    key = "\t".join(node_path) + f" #{n}"
+                self._nodes[key] = (node_path, node)
+
+    def close(self) -> None:
+        pass  # the file was read whole and closed in __init__
 
     def playlists(self) -> list[Playlist]:
         found = [Playlist(k, path, len(node.findall("TRACK"))) for k, (path, node) in self._nodes.items()]
