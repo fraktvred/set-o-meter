@@ -11,19 +11,6 @@ class Cue:
     loop: bool = False
 
 
-MEMORY_SLOTS = 8
-LAST_MEMORY = "Last memory cue"
-MEMORY_CUE_NAMES = (*(f"Memory cue {i}" for i in range(1, MEMORY_SLOTS + 1)), LAST_MEMORY)
-
-
-def memory_cues(cues: list[Cue]) -> list[Cue]:
-    """Memory cues have no slot of their own, so they are named by position in the track: "Memory cue 1" is the
-    earliest. The latest is also "Last memory cue", which suits a track-end mapping whatever the count."""
-    ordered = sorted(cues, key=lambda c: c.at)
-    named = [Cue(f"Memory cue {i}", c.at, c.loop) for i, c in enumerate(ordered[:MEMORY_SLOTS], 1)]
-    return [*named, Cue(LAST_MEMORY, ordered[-1].at, ordered[-1].loop)] if ordered else []
-
-
 @dataclass(frozen=True)
 class Track:
     title: str

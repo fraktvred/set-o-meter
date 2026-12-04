@@ -39,12 +39,14 @@ the CLI's totals exactly; keep it that way when changing the maths.
 ## Readers
 
 Each reader names cue slots in its program's own words ("Hot cue A"); `Settings.cue_map` picks four of them.
-Memory cues have no slot of their own, so `base.memory_cues` names them by position ("Memory cue 1" is the earliest,
-up to 8) and adds "Last memory cue"; the cue pickers list them after the hot cues (user, 2026-12-04).
+**Memory cues are not read in v1** (user, 2026-12-04, after trying them): they have no slot, so they could only be
+named by position, and adding one before the mix-in shifts every number without any timing note. DJs use them as
+bar markers more than as fade points.
 
 - **rekordbox 6/7** (`readers/rekordbox.py`): pyrekordbox `>=0.5,<0.6`. 0.5 renamed `db6` to `masterdb` and
   `Rekordbox6Database` to `MasterDatabase` (the old name goes in 0.6). It finds `master.db` and unlocks it with a key
-  it ships, so no key download and no internet are needed: the app has no unlock screen (user, 2026-12-04). `djmdCue.Kind`: 0 memory cue, 1/2/3 = A/B/C, 5 = D,
+  it ships, so no key download and no internet are needed: the app has no unlock screen (user, 2026-12-04).
+  `djmdCue.Kind`: 0 memory cue, 1/2/3 = A/B/C, 5 = D,
   6–9 = E–H, 4 never seen (checked against the XML export of the same library). A loop has `OutMsec > 0` (-1 on a
   plain cue). `DjmdContent.BPM` is BPM × 100, `Length` whole seconds, `InMsec` milliseconds. Playlist order is
   `Songs` by `TrackNo`. `Attribute`: 0 playlist, 1 folder, 4 smart playlist; smart playlists go through

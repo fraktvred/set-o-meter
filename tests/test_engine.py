@@ -13,7 +13,7 @@ from set_o_meter.engine import (
     time_set,
     tracklist,
 )
-from set_o_meter.readers.base import Cue, Track, memory_cues
+from set_o_meter.readers.base import Cue, Track
 
 FADE = Settings()
 
@@ -96,19 +96,6 @@ def test_cue_mapping_follows_the_settings():
     track = Track("Spool", "Lumen Archiv", 388, 120, cues)
     assert resolve(track, s).why == ""
     assert resolve(track, FADE).why == "whole track, 30 s fades"  # A–D absent counts as no cues
-
-
-def test_memory_cues_can_be_mapped_by_position():
-    s = Settings(mode="startEnd", cue_map=("Memory cue 1", "", "", "Last memory cue"), fade_bars=16)
-    marks = memory_cues([Cue("", 396), Cue("", 4), Cue("", 200)])
-    t = resolve(Track("Night Bus", "Ferro Lume", 400, 120, tuple(marks)), s)
-    assert (t.a, t.d, t.why) == (4, 396, "")
-
-
-def test_memory_cues_past_eight_still_give_the_last_one():
-    marks = memory_cues([Cue("", float(i)) for i in range(10, 0, -1)])
-    assert [c.name for c in marks][-2:] == ["Memory cue 8", "Last memory cue"]
-    assert marks[-1].at == 10
 
 
 def test_start_and_end_mode_uses_one_fade_length_in_bars():

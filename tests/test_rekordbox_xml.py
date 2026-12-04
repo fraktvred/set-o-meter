@@ -15,7 +15,6 @@ EXPORT = """<?xml version="1.0" encoding="UTF-8"?>
       <POSITION_MARK Name="" Type="4" Start="365.000" End="373.000" Num="2"/>
       <POSITION_MARK Name="" Type="0" Start="397.000" Num="3"/>
       <POSITION_MARK Name="" Type="0" Start="200.000" Num="7"/>
-      <POSITION_MARK Name="" Type="0" Start="2.000" Num="-1"/>
     </TRACK>
     <TRACK TrackID="12" Name="-----" Artist="" TotalTime="0" AverageBpm="0.00" Location="file://localhost/music/end.wav"/>
     <TRACK TrackID="13" Name="Glass Room" Artist="Mira Sol" TotalTime="386" AverageBpm="0.00"
@@ -55,7 +54,7 @@ def test_reads_tracks_in_playlist_order_and_skips_missing_keys(tmp_path):
     assert [t.title for t in r.tracks(sets.id)] == ["Glass Room", "-----", "Nebelbank"]
 
 
-def test_reads_hot_cues_by_letter_and_memory_cues_by_position(tmp_path):
+def test_reads_hot_cues_by_letter_and_skips_memory_cues(tmp_path):
     r = reader(tmp_path)
     by_location = next(p for p in r.playlists() if p.name == "By location")
     [track] = r.tracks(by_location.id)
@@ -66,7 +65,4 @@ def test_reads_hot_cues_by_letter_and_memory_cues_by_position(tmp_path):
         ("Hot cue C", 365, True),
         ("Hot cue D", 397, False),
         ("Hot cue H", 200, False),
-        ("Memory cue 1", 2, False),
-        ("Memory cue 2", 12, False),
-        ("Last memory cue", 12, False),
     ]
