@@ -5,7 +5,7 @@ overlap of each transition taken from your cues.
 
 - Reads rekordbox 6/7, rekordbox XML, Serato, Traktor, Engine DJ and Mixxx. It never writes to a library.
 - macOS, Windows and Linux.
-- Free and open source.
+- Free and open source, under the MIT licence.
 
 Work in progress: no release yet.
 

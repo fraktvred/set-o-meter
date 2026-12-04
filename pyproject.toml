@@ -3,6 +3,8 @@ name = "set-o-meter"
 version = "0.1.0"
 description = "Shows how long a DJ playlist plays as a mixed set"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "fraktvred", email = "251666904+fraktvred@users.noreply.github.com" }
 ]
