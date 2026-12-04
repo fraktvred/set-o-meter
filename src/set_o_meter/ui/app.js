@@ -650,6 +650,13 @@ function wire() {
 
   $('pickerBtn').onclick = () => S.picker.open ? closePicker() : openPicker();
   $('search').oninput = () => { S.picker.hl = 0; renderPicker(); };
+  // The mouse moves the keyboard highlight, like a native menu: one highlighted row, whichever was used last.
+  $('lists').onpointermove = e => {
+    const el = e.target.closest('.mi[data-i]');
+    if (!el || +el.dataset.i === S.picker.hl) return;
+    S.picker.hl = +el.dataset.i;
+    for (const mi of $('lists').querySelectorAll('.mi[data-i]')) mi.classList.toggle('on', mi === el);
+  };
   $('lists').onclick = e => { const el = e.target.closest('.mi[data-i]'); if (el) switchPlaylist(S.picker.items[+el.dataset.i].id); };
   $('search').onkeydown = e => {
     const n = S.picker.items.length;
