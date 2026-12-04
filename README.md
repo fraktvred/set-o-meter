@@ -12,6 +12,8 @@ Work in progress: no release yet.
 ## Develop
 
 ```sh
+uv run set-o-meter          # your library
+uv run set-o-meter --demo   # an invented one
 uv sync
 uv run pytest
 uv run ruff format && uv run ruff check

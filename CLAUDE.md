@@ -15,6 +15,29 @@ names, small functions, comments that say why. Record every non-obvious decision
 - Readers sit behind one interface (`readers/base.py`) and return tracks with length, BPM, every cue and playlist order.
   **Readers never write to a library.**
 
+## The UI
+
+- `app.py` holds the window and `Api`, the only thing the page calls (`window.pywebview.api.<method>`). Every number
+  comes from `engine`; `ui/app.js` only formats and draws. Answers must be plain JSON (`tests/test_app.py` checks).
+  pywebview runs calls on worker threads, possibly at once: library access goes through `Api._lock`. A call takes
+  under 1 ms on macOS, so a drag asks Python for each new set end; only the newest answer is drawn (`S.seq`).
+- Every read reopens the library: a long-lived pyrekordbox session keeps its snapshot, so a reload would show old cues.
+- `view` returns a start time for every row, not only those in the set: a row's start doesn't depend on where the set
+  ends, so rows a drag pulls in show their times before the answer arrives.
+- `ui/app.js` updates the DOM in place. The set-end line is one absolutely placed element that never moves in the DOM
+  (moving or rebuilding it during a drag loses pointer capture); the row after it gets a top margin instead.
+  `ROW` / `LINE` / `PAD` there must match `.row` / `.line` / `.tracks` in `app.css`.
+- A view hidden with `display:none` restarts its CSS animations when shown again, so an old "+5:34" delta would
+  replay: `renderSet` clears it when there is no new one.
+- The window is 400 × 848 because the height includes the title bar; the page gets the design's 820 on macOS.
+- `uv run set-o-meter --demo` opens an invented library (`demo.py`). `uv run python -m set_o_meter.preview [port]`
+  serves the page to a normal browser on the same demo library for screenshots; `?force=<state>` shows a state the
+  demo can't reach by itself (`FORCE` in `app.js`: stale, updated, lineReset, gone, dbChanged, noLibrary, …). The
+  preview can't show the native file dialog, the clipboard or real keyboard shortcuts: check those in the window.
+- Until step 4 (saved settings) settings live in memory: Setup runs on every launch, and a moved set end is kept per
+  playlist only while the app runs.
+- Setup lists all six programs; the four without a reader yet can't be picked (they come with step 5).
+
 ## How a set is timed
 
 - Each track resolves to four times A–D: fade in starts, fade in done, fade out starts, fade out done.

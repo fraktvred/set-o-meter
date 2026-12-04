@@ -1,2 +1,3 @@
-def main() -> None:
-    print("Hello from set-o-meter!")
+from .app import main
+
+__all__ = ["main"]
