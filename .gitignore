@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Never commit a DJ library: databases, XML exports, NML collections, keys
+*.db
+*.db-*
+*.sqlite
+*.xml
+*.nml
+*.key

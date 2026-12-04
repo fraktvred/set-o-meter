@@ -1,0 +1,84 @@
+# CLAUDE.md
+
+Set-o-meter: a free, open-source desktop app (macOS, Windows, Linux). It reads a DJ's library and shows how long a
+playlist plays as a mixed set. This file is the project's decision record and is public, like the rest of the repo:
+no personal details, no paths on any one machine, nothing about anyone's library.
+
+The codebase is written and kept by agents. Write for the next agent, which arrives with an empty context: explicit
+names, small functions, comments that say why. Record every non-obvious decision or gotcha here.
+
+## Stack
+
+- Python 3.12 and uv. `src/set_o_meter/` is the package.
+- The UI is plain HTML, CSS and JS with no framework, in a pywebview window. Python exposes a small JS API: libraries,
+  playlists, read playlist, settings, copy tracklist. Inter and Geist Mono are bundled locally, never loaded from the web.
+- Readers sit behind one interface (`readers/base.py`) and return tracks with length, BPM, every cue and playlist order.
+  **Readers never write to a library.**
+
+## How a set is timed
+
+- Each track resolves to four times A–D: fade in starts, fade in done, fade out starts, fade out done.
+- Overlap per transition = min(D−C of a track, B−A of the next). The set length is the sum of (D−A − outgoing overlap).
+- **Cue modes:** fade cues (four cues mapped to A–D), start and end cues (two cues plus one fade length in bars), or no
+  cues (whole tracks plus one overlap length in bars).
+- **Fallback:** a track without usable cues (none, or out of order) gets 30 s fades, capped at half its length, and a
+  timing note. A track with no length counts as 0:00 with a note. A missing D means the track end, with a note.
+- **Tempo:** original, fixed BPM, or shift %. Every time in a track scales by the same factor.
+- **The set end:** the first track whose title is only dashes (`-----`) ends the set. It is never a row and never
+  counted. A second one is ignored with a timing note. The user can drag the line elsewhere; that is remembered per
+  playlist.
+- **Target estimate:** if the set already reaches the target, the track it crosses on; otherwise extrapolate from the
+  average time each track adds after overlaps.
+
+## Decisions
+
+- **What persists:** app-wide the library, cue mode and mapping, tempo, target length, Numbered and the startup-sequence
+  switch; per playlist the set-end line (it remembers the track it follows, not a position).
+- **Auto-reload:** watch the library files and reload when the window gets focus.
+- **Startup sequence:** a fixed 1.2 s, only the first time a library is read; any key skips it. A real read takes about
+  0.3 s, so the plain progress screen shows only when a read really is slow.
+- **Big number:** changes instantly, with "+5:34" / "−10:46" fading beside it. No rolling digits.
+- **Scrollbar:** drawn by the app with `::-webkit-scrollbar`, with marks in the gutter for the set end and timing notes.
+- **Reduce motion:** with the system setting on, every animation is instant.
+- **Shortcuts:** ⌘ on macOS, Ctrl elsewhere.
+- **Scope:** keep the code small and plain. The UI follows the agreed design; design changes need the user's OK.
+
+## Public repo: no real data
+
+No real track, artist, playlist or library data in code, tests, fixtures or commits: invent it. Never commit a
+database, an XML export or a database key (`.gitignore` blocks the usual files). Real libraries are for manual QA only,
+and their output stays out of the repo.
+
+## Commits
+
+Several Claude sessions may work in this checkout at once. A commit takes only your own work, and nothing you do
+touches theirs.
+
+- **A finished task is committed locally, without asking.** Finished means checked: `uv run ruff format`,
+  `uv run ruff check` and `uv run pytest` pass. A task that fails its checks or is half done is not committed; say what
+  is left instead.
+- **Never push, tag or release.** The user decides what goes to GitHub, and when. End your report with what you
+  committed (hash and title) and that it is not pushed.
+- **Before committing, find out who else is at work:**
+  1. `ListAgents`: which other sessions run in this repo, and whether they are busy or idle.
+  2. `.claude/hooks/owners.sh --mine <your session id>` (the id is in the note your first edit got from the
+     `record-edit` hook; every Edit / Write is recorded per session in `.git/claude-sessions/`). It marks each
+     uncommitted file `mine`, `SHARED` (you and another session edited it), `OTHER` (only another session) or `unknown`
+     (no session recorded it: hand edits, or files changed by shell commands).
+- **Change source files with Edit / Write only, never with sed, python or heredocs:** only those tools are recorded,
+  and a scripted edit leaves your own file `unknown`, which another session can't tell from a stray change. Files made
+  by `uv` (the lock file) or copied in with `cp` stay `unknown`.
+- **What goes in:** `mine` files, staged by name (`git add <paths>`, never `-A` or `.`); `unknown` files only if your
+  own commands made them; never `OTHER`. A `SHARED` file: stage only your hunks (`git diff <file> > own.patch`, keep
+  yours, `git apply --cached own.patch`), after telling the other session via `SendMessage`.
+- **The index is shared by every session.** Stage and commit in one command, after checking nothing else is staged:
+  `git diff --cached --quiet && git add <paths> && git commit …`.
+- **Never touch another session's work in progress:** no `git stash`, `git checkout -- <file>`, `git reset --hard`,
+  `git clean`, no reverting a file you didn't change, no killing processes by name (stop only the PID you started), and
+  no `ruff format` over the whole repo while other sessions are busy: format your own files by name.
+- One commit per task. The title says what changed for the app in plain words, the body why, when it isn't obvious.
+  Commit as `fraktvred <251666904+fraktvred@users.noreply.github.com>` (set locally in this repo). **No Claude in
+  commits:** no `Co-Authored-By: Claude` line, no session link, no other mention of Claude or a session; name this file
+  "the project notes" in a title. Look at `git diff --cached --stat` before committing: it should hold exactly your
+  task.
+- Never amend, rebase or reset a commit you did not just make, and never anything already pushed. Hooks are not skipped.

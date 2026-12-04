@@ -1,0 +1,31 @@
+[project]
+name = "set-o-meter"
+version = "0.1.0"
+description = "Shows how long a DJ playlist plays as a mixed set"
+readme = "README.md"
+authors = [
+    { name = "fraktvred", email = "251666904+fraktvred@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pyrekordbox>=0.5,<0.6",
+]
+
+[project.scripts]
+set-o-meter = "set_o_meter:main"
+
+[build-system]
+requires = ["uv_build>=0.11.6,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
