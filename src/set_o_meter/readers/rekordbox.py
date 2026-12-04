@@ -40,7 +40,26 @@ class RekordboxReader:
         def count(p) -> int:
             return self._db.get_playlist_contents(p).count() if p.Attribute == SMART else len(p.Songs)
 
-        found = [Playlist(str(p.ID), path(p), count(p)) for p in nodes if p.Attribute != FOLDER]
+        def changed(p) -> float:
+            # Adding or reordering tracks stamps the song rows, not always the playlist row: take the newest.
+            # shortcut: a removed track leaves no row behind, so a removal alone may not count as a change.
+            return max([p.updated_at, *(s.updated_at for s in p.Songs)]).timestamp()
+
+        # The sidebar order: depth first, each folder's children by Seq.
+        children: dict = {}
+        for p in nodes:
+            children.setdefault(p.ParentID if p.ParentID in by_id else None, []).append(p)
+        order: dict = {}
+
+        def walk(parent) -> None:
+            for p in sorted(children.get(parent, []), key=lambda p: p.Seq or 0):
+                order[p.ID] = len(order)
+                walk(p.ID)
+
+        walk(None)
+        found = [
+            Playlist(str(p.ID), path(p), count(p), order[p.ID], changed(p)) for p in nodes if p.Attribute != FOLDER
+        ]
         return sorted(found, key=lambda p: [part.lower() for part in p.path])
 
     def tracks(self, playlist_id: str) -> list[Track]:

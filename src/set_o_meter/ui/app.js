@@ -432,20 +432,29 @@ function closePicker() {
   S.picker.open = false; $('picker').hidden = true; $('pickerBtn').setAttribute('aria-expanded', 'false');
   $('pickerBtn').style.background = $('pickerBtn').style.color = '';
 }
+// Python lists playlists by name; the other orders come from the fields each reader fills in.
+function sortedPlaylists() {
+  const sort = S.settings.playlistSort, list = [...S.playlists];
+  if (sort === 'library') list.sort((a, b) => a.order - b.order);
+  if (sort === 'recent' && list.some(p => p.changed != null)) list.sort((a, b) => (b.changed ?? -Infinity) - (a.changed ?? -Infinity));
+  return list;
+}
 function renderPicker() {
   const q = $('search').value.trim().toLowerCase();
-  const items = S.playlists.filter(p => !q || p.path.join(' / ').toLowerCase().includes(q));
+  const items = sortedPlaylists().filter(p => !q || p.path.join(' / ').toLowerCase().includes(q));
+  // Newest first mixes folders, so each row names its folder instead of sitting under a folder heading.
+  const flat = S.settings.playlistSort === 'recent' && items.some(p => p.changed != null);
   S.picker.items = items;
   const cur = items.findIndex(p => p.id === S.pid);
   if (S.picker.hl >= items.length || S.picker.hl < 0) S.picker.hl = Math.max(0, cur);
   let html = '', group = null;
   items.forEach((p, i) => {
     const folder = p.path.slice(0, -1).join(' / ');
-    if (folder !== group) {
+    if (!flat && folder !== group) {
       if (group !== null) html += '<div style="height:1px;margin:4px 0;background:rgba(248,245,242,.06)"></div>';
       group = folder; if (folder) html += `<div class="h" style="padding:4px 12px">${esc(folder)}</div>`;
     }
-    html += `<div class="mi${i === S.picker.hl ? ' on' : ''}" data-i="${i}"><span style="width:22px;display:flex;justify-content:center">${p.id === S.pid ? '<svg width="10" height="8" viewBox="0 0 10 8" aria-hidden="true"><path d="M1 4.2 3.8 7 9 1" fill="none" stroke="#8a6cff" stroke-width="1.4"/></svg>' : ''}</span><span class="ellipsis" style="flex:1">${esc(p.path[p.path.length - 1])}</span><span class="m" style="font-size:11px;color:#85807a">${p.count}</span></div>`;
+    html += `<div class="mi${i === S.picker.hl ? ' on' : ''}" data-i="${i}"><span style="width:22px;display:flex;justify-content:center">${p.id === S.pid ? '<svg width="10" height="8" viewBox="0 0 10 8" aria-hidden="true"><path d="M1 4.2 3.8 7 9 1" fill="none" stroke="#8a6cff" stroke-width="1.4"/></svg>' : ''}</span><span class="ellipsis" style="flex:1">${flat && folder ? `<span style="color:#9a948e">${esc(folder)} / </span>` : ''}${esc(p.path[p.path.length - 1])}</span><span class="m" style="font-size:11px;color:#85807a">${p.count}</span></div>`;
   });
   $('lists').innerHTML = html || '<div class="mi" style="color:#9a948e;padding-left:12px">No playlist matches</div>';
   $('lists').querySelector('.mi.on')?.scrollIntoView({ block: 'nearest' });
@@ -542,7 +551,7 @@ function renderSetup() {
   const sec = (id, visible) => { const el = $(id); el.hidden = !visible; el.style.cssText = settings ? 'gap:6px;padding-bottom:12px;border-bottom:1px solid rgba(248,245,242,.06)' : 'gap:6px'; };
   sec('libSec', settings || step === 'library'); sec('cueSec', settings || step === 'cues');
   sec('tempoSec', settings || step === 'tempo'); sec('fallbackSec', settings || step === 'tempo');
-  $('animSec').hidden = !settings;
+  $('animSec').hidden = !settings; sec('sortSec', settings);
   $('libHead').hidden = !settings; $('cueHead').hidden = !settings; $('tempoHead').hidden = !settings;
   $('modeSeg').hidden = !settings; $('modes').hidden = settings;
 
@@ -586,6 +595,10 @@ function renderSetup() {
   $('tempoRow').hidden = !key; $('tempoLabel').textContent = tl; $('tempoHelp').textContent = help;
   if (key) { $('tempoValue').value = s[key]; $('tempoValue').dataset.key = key; $('tempoUnit').textContent = unit; }
   $('fallback').value = s.fallbackFade;
+  seg($('sortSeg'), [['name', 'Name'], ['recent', 'Recently changed'], ['library', 'As in ' + libShort()]], s.playlistSort, id => change({ playlistSort: id }));
+  $('sortHelp').textContent = s.playlistSort === 'recent'
+    ? 'Newest first, by when tracks were last added or moved. An XML export has no dates, so it falls back to Name.'
+    : s.playlistSort === 'library' ? 'The order of your sidebar in ' + libShort() + '.' : 'By folder, then name.';
   $('anim').setAttribute('aria-checked', String(!!s.startupSequence)); $('animLabel').textContent = s.startupSequence ? 'On' : 'Off';
 
   $('back').hidden = settings; $('rerun').hidden = !settings;
@@ -630,7 +643,7 @@ async function setupNext() {
   if (!S.settings.setupDone) await saveSettings({ setupDone: true });
   if (ch.has('library') || !S.readLibrary || $('set').hidden && $('empty').hidden) return openLibrary();
   show('set'); setStatus('#f8f5f2', S.software);
-  if ([...ch].some(k => k !== 'startupSequence')) switchPlaylist(S.pid);
+  if ([...ch].some(k => k !== 'startupSequence' && k !== 'playlistSort')) switchPlaylist(S.pid);
 }
 
 // --- wiring ------------------------------------------------------------------------------------------------------------

@@ -63,13 +63,21 @@ PLAYLISTS = {
     "6": (("Crates", "Warmup, slow"), [*SPARE, *SET]),
 }
 
+# Invented dates (days before a fixed day), so "Recently changed" reads differently from the name order.
+CHANGED = {
+    pid: 1_764_000_000 - days * 86_400 for pid, days in {"1": 1, "2": 9, "3": 4, "4": 30, "5": 21, "6": 0}.items()
+}
+
 
 class DemoReader:
     software = "rekordbox 7"
     cue_names = tuple(f"Hot cue {letter}" for letter in "ABCDEFGH")
 
     def playlists(self) -> list[Playlist]:
-        return [Playlist(pid, path, len(rows)) for pid, (path, rows) in PLAYLISTS.items()]
+        return [
+            Playlist(pid, path, len(rows), order, CHANGED[pid])
+            for order, (pid, (path, rows)) in enumerate(PLAYLISTS.items())
+        ]
 
     def tracks(self, playlist_id: str) -> list[Track]:
         return [_track(row) for row in PLAYLISTS[playlist_id][1]]

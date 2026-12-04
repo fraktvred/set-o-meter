@@ -36,9 +36,14 @@ DEFAULTS = {
     "target": 60,
     "numbered": False,
     "startupSequence": True,
+    "playlistSort": "name",  # the picker's order: name, recent (track list last changed) or library (sidebar order)
     "setupDone": False,  # set when Setup's last step reads the library; until then every launch opens Setup
 }
-CHOICES = {"mode": ("fade", "startEnd", "none"), "tempo": ("original", "fixed", "shift")}
+CHOICES = {
+    "mode": ("fade", "startEnd", "none"),
+    "tempo": ("original", "fixed", "shift"),
+    "playlistSort": ("name", "recent", "library"),
+}
 
 
 def valid_setting(key: str, value) -> bool:
@@ -105,7 +110,7 @@ def copy_to_clipboard(text: str) -> None:
 
 
 def _playlist(p) -> dict:
-    return {"id": p.id, "path": list(p.path), "count": p.count}
+    return {"id": p.id, "path": list(p.path), "count": p.count, "order": p.order, "changed": p.changed}
 
 
 def occurrences(tracks: list[Track]) -> list[tuple[str, int]]:

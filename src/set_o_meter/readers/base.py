@@ -29,6 +29,8 @@ class Playlist:
     id: str  # stable within one library: what the per-playlist set-end line is saved under
     path: tuple[str, ...]  # folders, then the playlist's own name
     count: int
+    order: int = 0  # position in the DJ software's own sidebar, for the "As in rekordbox" playlist order
+    changed: float | None = None  # Unix time its track list last changed; None where the software keeps no date
 
     @property
     def name(self) -> str:

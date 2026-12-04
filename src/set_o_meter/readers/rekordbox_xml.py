@@ -68,7 +68,11 @@ class RekordboxXmlReader:
         pass  # the file was read whole and closed in __init__
 
     def playlists(self) -> list[Playlist]:
-        found = [Playlist(k, path, len(node.findall("TRACK"))) for k, (path, node) in self._nodes.items()]
+        # The export keeps rekordbox's sidebar order but no dates, so `changed` stays None.
+        found = [
+            Playlist(k, path, len(node.findall("TRACK")), order)
+            for order, (k, (path, node)) in enumerate(self._nodes.items())
+        ]
         return sorted(found, key=lambda p: [part.lower() for part in p.path])
 
     def tracks(self, playlist_id: str) -> list[Track]:
