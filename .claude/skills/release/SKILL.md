@@ -39,6 +39,16 @@ and the release notes and README say so.
   (pinned 1.6.7+, as in Fraktvlizer) makes the DMG. The `.icns` PyInstaller converts is named by a hash, so the script
   reads it from Info.plist.
 
+## Licences in the builds
+
+Every build carries `LICENSE` and `THIRD-PARTY-LICENSES.txt` (beside the program; on macOS in the app's Resources,
+added before `make-dmg.sh` signs). `packaging/third_party_licenses.py` writes the latter from the build environment:
+Python's licence, then every runtime dependency of set-o-meter for that system (walked from the package metadata, so
+build and dev tools stay out) with its licence files, or the licence its metadata names when it ships none. PySide6's
+wheels ship no text, so on Linux the LGPL v3 and GPL v3 (`packaging/licenses/`, from gnu.org) are appended, and the
+file's head says how to swap in another Qt (its libraries are separate files in `_internal/PySide6/Qt`, which keeps
+the LGPL's relinking right). Not covered: the notices of Chromium's own parts inside Qt WebEngine.
+
 ## Signing
 
 No Apple Developer account, so no notarisation: Gatekeeper asks once (Open Anyway, said on the DMG background, the

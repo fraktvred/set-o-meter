@@ -103,15 +103,19 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "SIGN_IDENTITY=$(security find-certificate -a -Z "$keychain" | awk '/SHA-1/ { print $3; exit }')" >> "$GITHUB_ENV"
-      # archived here, not by upload-artifact, which drops the executable bit on macOS and Linux
+      # Our licence and every bundled package's travel with the app (on macOS in its Resources, before make-dmg.sh
+      # signs it). Archived here, not by upload-artifact, which drops the executable bit on macOS and Linux.
       - name: Package
         shell: bash
         run: |
           mkdir release
+          texts=dist/Set-o-meter
+          [ "${{ runner.os }}" = macOS ] && texts=dist/Set-o-meter.app/Contents/Resources
+          cp LICENSE "$texts/"
+          uv run python packaging/third_party_licenses.py "$texts/THIRD-PARTY-LICENSES.txt"
           if [ "${{ runner.os }}" = macOS ]; then
             packaging/macos/make-dmg.sh dist/Set-o-meter.app "release/$OUT.dmg"
           else
-            cp LICENSE dist/Set-o-meter/
             if [ "${{ runner.os }}" = Windows ]; then
               (cd dist && 7z a "../release/$OUT.zip" Set-o-meter > /dev/null)
             else
