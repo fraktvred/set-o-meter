@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="92 92 840 840" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2030"/>
+      <stop offset="1" stop-color="#07080c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="1.08" r="0.8">
+      <stop offset="0" stop-color="#470ff4" stop-opacity=".8"/>
+      <stop offset=".5" stop-color="#470ff4" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#470ff4" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+    <filter id="glowW" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowP" filterUnits="userSpaceOnUse" x="100" y="100" width="824" height="824">
+      <feGaussianBlur stdDeviation="18" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#bg)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
+  </g>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="185" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="3"/>
+
+  <g transform="translate(0 -70)">
+  <!-- The set's length, measured end to end. -->
+  <path d="M232 760 V800 M232 780 H838 M838 760 V800" fill="none" stroke="#8a6cff" stroke-width="18" stroke-linecap="round" filter="url(#glowP)"/>
+
+  <!-- Where one track fades out and the next fades in: the overlap the app takes off the set's length. -->
+  <g fill="#8a6cff" filter="url(#glowP)">
+    <path d="M404 680 L449 550 L494 680 Z"/>
+    <path d="M576 680 L621 550 L666 680 Z"/>
+  </g>
+
+  <!-- Three tracks, each fading in and out, mixed into one another. -->
+  <g fill="none" stroke="#f8f5f2" stroke-width="30" stroke-linejoin="round" stroke-linecap="round" filter="url(#glowW)">
+    <path d="M232 680 L322 420 L404 420 L494 680"/>
+    <path d="M404 680 L494 420 L576 420 L666 680"/>
+    <path d="M576 680 L666 420 L748 420 L838 680"/>
+  </g>
+  </g>
+</svg>
