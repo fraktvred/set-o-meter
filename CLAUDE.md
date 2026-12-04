@@ -21,14 +21,38 @@ names, small functions, comments that say why. Record every non-obvious decision
 - Overlap per transition = min(D−C of a track, B−A of the next). The set length is the sum of (D−A − outgoing overlap).
 - **Cue modes:** fade cues (four cues mapped to A–D), start and end cues (two cues plus one fade length in bars), or no
   cues (whole tracks plus one overlap length in bars).
-- **Fallback:** a track without usable cues (none, or out of order) gets 30 s fades, capped at half its length, and a
-  timing note. A track with no length counts as 0:00 with a note. A missing D means the track end, with a note.
+- **Fallback:** a track without usable cues (none of the mapped ones, or out of order) plays whole with 30 s fades
+  (a Setup setting), capped at half its length, and a timing note. Bar lengths need the track's BPM; without one the
+  fallback fades stand in. A track with no length counts as 0:00 with a note. A missing D means the track end, with a note.
 - **Tempo:** original, fixed BPM, or shift %. Every time in a track scales by the same factor.
 - **The set end:** the first track whose title is only dashes (`-----`) ends the set. It is never a row and never
   counted. A second one is ignored with a timing note. The user can drag the line elsewhere; that is remembered per
   playlist.
 - **Target estimate:** if the set already reaches the target, the track it crosses on; otherwise extrapolate from the
   average time each track adds after overlaps.
+
+The engine is `engine.py`: pure functions over reader `Track`s, all times in seconds, every UI number comes from it.
+Where the original CLI and the agreed design differ (fallback fades, no-length tracks, a `-----` first meaning an empty
+set rather than the whole playlist), the design wins. With the CLI's own fallback rules swapped in, the engine gives
+the CLI's totals exactly; keep it that way when changing the maths.
+
+## Readers
+
+Each reader names cue slots in its program's own words ("Hot cue A"); `Settings.cue_map` picks four of them.
+Memory cues have no unique name and are not read.
+
+- **rekordbox 6/7** (`readers/rekordbox.py`): pyrekordbox `>=0.5,<0.6`. 0.5 renamed `db6` to `masterdb` and
+  `Rekordbox6Database` to `MasterDatabase` (the old name goes in 0.6). It finds `master.db` and unlocks it with a key
+  it ships, so no key download and no internet are needed. `djmdCue.Kind`: 0 memory cue, 1/2/3 = A/B/C, 5 = D,
+  6–9 = E–H, 4 never seen (checked against the XML export of the same library). A loop has `OutMsec > 0` (-1 on a
+  plain cue). `DjmdContent.BPM` is BPM × 100, `Length` whole seconds, `InMsec` milliseconds. Playlist order is
+  `Songs` by `TrackNo`. `Attribute`: 0 playlist, 1 folder, 4 smart playlist; smart playlists go through
+  `get_playlist_contents` and are **untested** (no sample library had one).
+- **rekordbox XML** (`readers/rekordbox_xml.py`): standard library only. `POSITION_MARK Num` 0–7 = A–H, -1 a memory
+  cue; `Type="4"` a loop; `Start` in seconds. `NODE Type` 0 folder, 1 playlist; `KeyType` 0 keys tracks by
+  `TrackID`, 1 by `Location`. Playlist ids are position paths ("0.3.1") since nodes have none.
+- `tests/test_real_library.py` is an opt-in smoke test over the local rekordbox library
+  (`SET_O_METER_REAL_LIBRARY=1`); it prints counts only.
 
 ## Decisions
 
