@@ -6,7 +6,8 @@ import struct
 
 import pytest
 
-from set_o_meter.readers.serato import SeratoKind
+from set_o_meter.readers import serato as serato_module
+from set_o_meter.readers.serato import SeratoKind, SeratoReader
 from set_o_meter.readers.serato_tags import HEADER, cues_from_markers2, hot_cues
 
 
@@ -112,8 +113,10 @@ def test_padding_serato_drops_is_put_back():
 
 
 @pytest.fixture
-def library(tmp_path):
-    """A _Serato_ folder on a drive: its paths start at the drive's root, here tmp_path."""
+def library(tmp_path, monkeypatch):
+    """A _Serato_ folder on a drive: its paths start at the drive's root, here tmp_path. No other drive is connected,
+    whatever this machine has plugged in."""
+    monkeypatch.setattr(serato_module, "drive_seratos", lambda: [])
     music = tmp_path / "Music"
     music.mkdir()
     for name, data in FILES.items():
@@ -159,3 +162,32 @@ def test_reads_tracks_with_database_details_and_cues_from_the_files(library):
     assert glass.length == 3723.25
     assert [(c.name, c.at) for c in nebelbank.cues] == [("Hot cue 1", 4), ("Hot cue 2", 36), ("Hot cue 4", 397)]
     assert (unknown.length, unknown.cues) == (0, ())  # no file, no database entry: a length note, not an error
+
+
+def order_file(names: list[str]) -> bytes:
+    lines = ["[begin record]", *(f"[crate]{n}" for n in names), "[end record]"]
+    return "\n".join(lines).encode("utf-16-be")
+
+
+def test_sidebar_order_follows_neworder_pref_and_unlisted_crates_follow(library, tmp_path):
+    subcrates = tmp_path / "_Serato_" / "Subcrates"
+    for name in ("Alpha", "Zulu"):
+        (subcrates / f"{name}.crate").write_bytes(crate([]))
+    (tmp_path / "_Serato_" / "neworder.pref").write_bytes(order_file(["Warmup", "Sets", "Sets%%Hall, Dec 12", "Gone"]))
+    found = SeratoKind().open(library).playlists()
+    assert [p.id for p in sorted(found, key=lambda p: p.order)] == ["Warmup", "Sets%%Hall, Dec 12", "Alpha", "Zulu"]
+
+
+def test_reads_the_crates_of_a_connected_drive_under_its_name(library, tmp_path):
+    stick = tmp_path / "volumes" / "BOOTH USB"
+    (stick / "_Serato_" / "Subcrates").mkdir(parents=True)
+    (stick / "Tracks").mkdir()
+    (stick / "Tracks" / "neon.m4a").write_bytes(FILES["neon.m4a"])
+    (stick / "_Serato_" / "database V2").write_bytes(database([{"pfil": "Tracks/neon.m4a", "tsng": "Neon"}]))
+    (stick / "_Serato_" / "Subcrates" / "Warmup.crate").write_bytes(crate(["Tracks/neon.m4a"]))
+    reader = SeratoReader(tmp_path / "_Serato_", drives=[stick / "_Serato_"])
+    drive_warmup = next(p for p in reader.playlists() if p.path == ("BOOTH USB", "Warmup"))
+    assert drive_warmup.id == "BOOTH USB\tWarmup" and drive_warmup.count == 1
+    [neon] = reader.tracks(drive_warmup.id)
+    assert (neon.title, [c.at for c in neon.cues]) == ("Neon", [4, 36, 397])  # the path starts at the stick's root
+    assert reader.tracks("Warmup") == []  # the library's own crate of the same name stays its own

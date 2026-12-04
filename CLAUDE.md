@@ -132,21 +132,27 @@ bar markers more than as fade points.
   own fade markers, so "Intro start … Outro end" are the default A–D. A saved loop (type 4) on a hot cue button
   answers to that slot as a loop, like rekordbox's. Only `Playlists.hidden = 0` are listed (1 is
   Auto DJ, 2 the history); crates aren't, having no order. Mixxx drops deleted tracks from playlists itself.
-  Mixxx's own analysis sets only intro start and outro end, so tracks without hand-set markers get timing notes.
+  Mixxx's own analysis sets only intro start and outro end, so tracks without hand-set markers get timing notes; the
+  intro/outro default stays anyway (user, 2026-12-04): those DJs can switch to start and end cues.
 - **Engine DJ** (`readers/engine_dj.py`): `Music/Engine Library/Database2/m.db`, or one on a drive. Schema major 2
   (Engine DJ 2.0–4.0) keeps `trackData` / `quickCues` on `Track`; major 3 (4.3 on) in `PerformanceData`; any other
   major is `LibraryUnreadable`. Blobs are Qt's qCompress (4-byte big-endian length + zlib). Playlists and their
   entries are linked lists (`nextListId`, `nextEntityId`, 0 = last); every list is a playlist, parents included.
   Entries from another database (`databaseUuid` ≠ `Information.uuid`) are skipped: their track ids mean other tracks.
   **Untested on a library Engine DJ filled:** the one real `m.db` found was empty; rows were checked on databases
-  built from libdjinterop's schema dumps for 2.0 and 5.0, with blobs encoded as libdjinterop encodes them.
+  built from libdjinterop's schema dumps for 2.0 and 5.0, with blobs encoded as libdjinterop encodes them. That is
+  enough for a release (user, 2026-12-04).
 - **Serato** (`readers/serato.py`, `serato_tags.py`): the library is the `_Serato_` folder in Music (the user points
   to it by choosing its `database V2`). Crates are `Subcrates/*.crate`, a subcrate's name joined by `%%`. Paths in
   crates and the database start at the root of the drive whose `_Serato_` lists them. Track details come from
   `database V2`; hot cues from the audio files' "Serato Markers2" tags (MP3 / WAV / AIFF ID3, M4A freeform atom, FLAC
   comment), checked against Mixxx's test dumps and two MP3s Serato tagged. The tags are parsed with the standard
-  library: mutagen is GPL and this app is MIT. Parsed tags are cached by file mtime and size. Not read: Ogg files,
-  smart crates, the sidebar order (`neworder.pref`), and the `_Serato_` folders of other drives.
+  library: mutagen is GPL and this app is MIT. Parsed tags are cached by file mtime and size. The sidebar order is
+  `neworder.pref` (UTF-16 big-endian lines `[crate]Gigs%%Friday`); crates it doesn't list follow by name. Like
+  Serato, the reader also lists the crates of every connected drive with a `_Serato_` folder (`drive_seratos`), under
+  the drive's name and with ids `"<drive>\t<crate>"`; the library's own crates keep bare ids (user, 2026-12-04, both).
+  Not read: Ogg files, smart crates. **Untested:** newer Serato keeps its library in `_Serato_/Library/location.sqlite`
+  and is said to still export to `database V2` and the crate files; no real one was at hand to confirm.
 - **Playlist order** (Settings, user 2026-12-04): Recently changed (the default), Name or "As in rekordbox". Readers fill
   `Playlist.order` (sidebar position: rekordbox walks folders by `Seq`, XML keeps document order) and
   `Playlist.changed`. rekordbox's date is the newest `updated_at` of the playlist row and its song rows (adding or
@@ -172,7 +178,8 @@ bar markers more than as fade points.
   three. Copying: Windows through the Win32 clipboard via ctypes (clip.exe would flash a console window and guess the
   encoding; the ctypes code is untested), Linux through wl-copy, xclip or xsel, whichever runs for the session's
   display. rekordbox has no Linux version; Traktor, Serato and Engine DJ neither, but a file from a drive can be
-  chosen. pywebview needs GTK or Qt on Linux; which one to depend on is a packaging decision, still open.
+  chosen. On Linux pywebview runs on Qt (user, 2026-12-04): `pywebview[pyside6]`, Linux only, as PySide6 is LGPL
+  where PyQt6 (the `qt` extra) is GPL. Qt's web view is Chromium, so the scrollbar CSS works as on Windows.
 - **Scope:** keep the code small and plain. The UI follows the agreed design; design changes need the user's OK.
 
 ## Public repo: no real data

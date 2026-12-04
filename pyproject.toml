@@ -12,6 +12,8 @@ requires-python = ">=3.12"
 dependencies = [
     "pyrekordbox>=0.5,<0.6",
     "pywebview>=6",
+    # Linux has no built-in web view for pywebview: Qt through PySide6 (LGPL), not PyQt6 (GPL), as this app is MIT
+    "pywebview[pyside6]>=6; sys_platform == 'linux'",
     "watchdog>=6",
 ]
 
