@@ -18,7 +18,7 @@ Reads your DJ library and times the playlist with every transition overlapped, s
 <table>
 <tr>
 <td width="33%" align="center"><img src=".github/readme/app.png" alt="Set-o-meter timing a 24-track playlist: 1:11:56 for the 12 tracks above the set-end line"><br><sub>The set</sub></td>
-<td width="33%" align="center"><img src=".github/readme/setup.png" alt="Setup asking how fast you play: original tempo, a fixed BPM or a shift"><br><sub>Setup</sub></td>
+<td width="33%" align="center"><img src=".github/readme/setup.png" alt="Setup asking how you mark your mixes: fade cues, start and end cues, or no cues"><br><sub>Setup</sub></td>
 <td width="33%" align="center"><img src=".github/readme/settings.png" alt="Settings: the library, which cues mark the fades, and tempo"><br><sub>Settings</sub></td>
 </tr>
 </table>
