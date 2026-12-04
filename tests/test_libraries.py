@@ -1,5 +1,7 @@
 """The kinds of library Setup lists. Nothing here opens a real library: every path is a missing file."""
 
+from pathlib import Path
+
 import pytest
 from webview.util import parse_file_type
 
@@ -25,7 +27,8 @@ def test_setup_lists_every_kind_but_the_demo_and_shows_a_picked_file():
     rows = libraries.available({"id": "rekordboxXml", "path": "/invented/rekordbox.xml"})
     assert [r["id"] for r in rows] == [k.id for k in libraries.SETUP]
     xml = next(r for r in rows if r["id"] == "rekordboxXml")
-    assert (xml["found"], xml["picked"], xml["path"]) == (True, True, "/invented/rekordbox.xml")
+    # The path comes back in the OS's own form: backslashes on Windows.
+    assert (xml["found"], xml["picked"], xml["path"]) == (True, True, str(Path("/invented/rekordbox.xml")))
 
 
 def test_an_unknown_library_opens_nothing():
