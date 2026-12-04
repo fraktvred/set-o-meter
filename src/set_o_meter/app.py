@@ -60,22 +60,6 @@ def valid_setting(key: str, value) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
-# Fold-out labels: one short line per track; the full reason is the row's hover text.
-SHORT = [
-    ("whole track", "no cues"),
-    ("to the track end", "no end cue"),
-    ("cues out of order", "cues out of order"),
-    ("loop", "has a loop"),
-    ("no length", "no length"),
-    ("no BPM", "no BPM"),
-    ("Second set end", "ignored"),
-]
-
-
-def short_note(why: str) -> str:
-    return next((label for start, label in SHORT if why.startswith(start)), why)
-
-
 def engine_settings(s: dict) -> engine.Settings:
     return engine.Settings(
         mode=s["mode"],
@@ -382,17 +366,23 @@ class Api:
                     "start": everything.rows[i].start,
                     "end": timing.rows[i].end if i < in_set else None,
                     "why": t.why,
-                    "short": short_note(t.why),
+                    "note": t.note,
+                    "short": engine.SHORT_NOTE[t.note] if t.note else "",
                 }
             )
         notes = [
-            {"num": str(i + 1), **{k: r[k] for k in ("name", "why", "short")}}
+            {"num": str(i + 1), **{k: r[k] for k in ("name", "why", "note", "short")}}
             for i, r in enumerate(rows[:in_set])
-            if r["why"]
+            if r["note"]
         ]
-        ignored = "Second set end marker, ignored: the first one wins"
         notes += [
-            {"num": "–", "name": f"Second ----- after track {n}", "why": ignored, "short": "ignored"}
+            {
+                "num": "–",
+                "name": f"Second ----- after track {n}",
+                "why": engine.SECOND_END,
+                "note": "secondEnd",
+                "short": engine.SHORT_NOTE["secondEnd"],
+            }
             for n in entries.ignored_markers
         ]
         return {

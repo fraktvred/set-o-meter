@@ -1,8 +1,12 @@
 """The calculation engine on invented tracks. Every name and number here is made up."""
 
+from typing import get_args
+
 import pytest
 
 from set_o_meter.engine import (
+    SHORT_NOTE,
+    Note,
     Settings,
     estimate,
     fmt,
@@ -119,6 +123,23 @@ def test_no_cues_mode_overlaps_every_transition_by_the_set_length():
 def test_bar_lengths_need_a_bpm():
     t = resolve(Track("Coda", "Bruch", 318, 0), Settings(mode="none"))
     assert (t.b, t.why) == (30, "no BPM, used the fallback fades")
+
+
+def test_every_timing_note_carries_its_kind_and_every_kind_has_a_label():
+    # The page and app.py act on the kind, never the wording: a note without its kind would lose its label.
+    cases = {
+        "noCues": (Track("Moth Light", "Tessel", 344), FADE),
+        "noEnd": (cued("Ferngas", 410, 0, 32, 372), FADE),
+        "outOfOrder": (cued("Underpass", 422, 8, 40, 300, 250), FADE),
+        "loop": (cued("Low Orbit", 377, 6, 38, 341, 373, loop_c=True), FADE),
+        "noLength": (Track("Iron Tide (stream)", "Bruch", 0), FADE),
+        "noBpm": (Track("Coda", "Bruch", 318, 0), Settings(mode="none")),
+    }
+    for kind, (track, s) in cases.items():
+        t = resolve(track, s)
+        assert (t.note, bool(t.why)) == (kind, True), kind
+    assert resolve(cued("Nebelbank", 400, 4, 36, 365, 397), FADE).note is None
+    assert set(SHORT_NOTE) == set(get_args(Note)) == {*cases, "secondEnd"}
 
 
 def test_fixed_bpm_scales_every_time():

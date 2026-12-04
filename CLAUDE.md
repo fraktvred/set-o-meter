@@ -66,6 +66,8 @@ names, small functions, comments that say why. Record every non-obvious decision
 - **Fallback:** a track without usable cues (none of the mapped ones, or out of order) plays whole with 30 s fades
   (a Setup setting), capped at half its length, and a timing note. Bar lengths need the track's BPM; without one the
   fallback fades stand in. A track with no length counts as 0:00 with a note. A missing D means the track end, with a note.
+- **Timing notes** have a kind (`engine.Note`) and a wording (`Timed.why`). Code, Python or JS, tests the kind, never
+  the wording; the short fold-out labels are `engine.SHORT_NOTE`, keyed by kind.
 - **Tempo:** original, fixed BPM, or shift %. Every time in a track scales by the same factor.
 - **The set end:** the first track whose title is only dashes (`-----`) ends the set. It is never a row and never
   counted. A second one is ignored with a timing note. The user can drag the line elsewhere; that is remembered per

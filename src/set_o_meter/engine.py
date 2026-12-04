@@ -5,7 +5,7 @@ and from the agreed UI design (the 30 s fallback fades and the timing-note wordi
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from .readers.base import Track
@@ -17,6 +17,20 @@ LENGTH_SLACK = 1.0
 
 CueMode = Literal["fade", "startEnd", "none"]
 TempoMode = Literal["original", "fixed", "shift"]
+
+# Timing notes. Code tests a note's kind, never its wording: the wording is free to change. The short label is the
+# fold-out's one line per track; the full wording (`Timed.why`) is the row's hover text.
+Note = Literal["noCues", "noEnd", "outOfOrder", "loop", "noLength", "noBpm", "secondEnd"]
+SHORT_NOTE: dict[Note, str] = {
+    "noCues": "no cues",
+    "noEnd": "no end cue",
+    "outOfOrder": "cues out of order",
+    "loop": "has a loop",
+    "noLength": "no length",
+    "noBpm": "no BPM",
+    "secondEnd": "ignored",
+}
+SECOND_END = "Second set end marker, ignored: the first one wins"  # a playlist note, not a track's: see Entries
 
 
 @dataclass(frozen=True)
@@ -42,7 +56,8 @@ class Timed:
     b: float
     c: float
     d: float
-    why: str = ""  # the timing note; empty when the cues were used as they are
+    why: str = ""  # the timing note's wording; empty when the cues were used as they are
+    note: Note | None = None  # the timing note's kind
 
 
 @dataclass(frozen=True)
@@ -127,63 +142,71 @@ def _whole_span(a: float, d: float, fade: float) -> tuple[float, float]:
     return a + fade, d - fade
 
 
-def _whole(track: Track, fade: float, why: str = "") -> Timed:
-    return Timed(track, 0.0, *_whole_span(0.0, track.length, fade), track.length, why)
+# The wording of the notes that take no value; "noCues" and "loop" name one, so they are worded where they arise.
+WHY: dict[Note, str] = {
+    "noEnd": "to the track end",
+    "outOfOrder": "cues out of order, used start and end",
+    "noLength": "no length, counts as 0:00",
+    "noBpm": "no BPM, used the fallback fades",
+}
 
 
-def _fallback(track: Track, s: Settings, why: str) -> Timed:
-    return _whole(track, s.fallback_fade, why)
+def _whole(track: Track, fade: float, why: str = "", note: Note | None = None) -> Timed:
+    return Timed(track, 0.0, *_whole_span(0.0, track.length, fade), track.length, why, note)
 
 
-def _no_cues(s: Settings) -> str:
-    return f"whole track, {s.fallback_fade:g} s fades"
+def _fallback(track: Track, s: Settings, note: Note) -> Timed:
+    why = f"whole track, {s.fallback_fade:g} s fades" if note == "noCues" else WHY[note]
+    return _whole(track, s.fallback_fade, why, note)
 
 
 def _resolve_fade(track: Track, s: Settings) -> Timed:
     cues = [track.cue(name) for name in s.cue_map]
     if not any(cues):
-        return _fallback(track, s, _no_cues(s))
+        return _fallback(track, s, "noCues")
     ka, kb, kc, kd = (c.at if c else None for c in cues)
     a = ka if ka is not None else 0.0
     d = kd if kd is not None else track.length
     b = kb if kb is not None else a
     c = kc if kc is not None else d
     if not (a <= b <= c <= d <= track.length + LENGTH_SLACK):
-        return _fallback(track, s, "cues out of order, used start and end")
+        return _fallback(track, s, "outOfOrder")
     if kd is None:
-        return Timed(track, a, b, c, d, "to the track end")
+        return Timed(track, a, b, c, d, WHY["noEnd"], "noEnd")
     if cues[2] and cues[2].loop:
-        return Timed(track, a, b, c, d, f"loop on {cues[2].name}, may play longer")
+        return Timed(track, a, b, c, d, f"loop on {cues[2].name}, may play longer", "loop")
     return Timed(track, a, b, c, d)
 
 
 def _resolve_start_end(track: Track, s: Settings) -> Timed:
     start, end = track.cue(s.cue_map[0]), track.cue(s.cue_map[3])
     if not start and not end:
-        return _fallback(track, s, _no_cues(s))
+        return _fallback(track, s, "noCues")
     a = start.at if start else 0.0
     d = end.at if end else track.length
     if not (a < d <= track.length + LENGTH_SLACK):
-        return _fallback(track, s, "cues out of order, used start and end")
+        return _fallback(track, s, "outOfOrder")
     fade = _bars(s.fade_bars, track)
     if fade is None:
-        return Timed(track, a, *_whole_span(a, d, s.fallback_fade), d, "no BPM, used the fallback fades")
-    return Timed(track, a, *_whole_span(a, d, fade), d, "" if end else "to the track end")
+        return Timed(track, a, *_whole_span(a, d, s.fallback_fade), d, WHY["noBpm"], "noBpm")
+    if not end:
+        return Timed(track, a, *_whole_span(a, d, fade), d, WHY["noEnd"], "noEnd")
+    return Timed(track, a, *_whole_span(a, d, fade), d)
 
 
 def _resolve_none(track: Track, s: Settings) -> Timed:
     overlap = _bars(s.overlap_bars, track)
     if overlap is None:
-        return _fallback(track, s, "no BPM, used the fallback fades")
+        return _fallback(track, s, "noBpm")
     return _whole(track, overlap)
 
 
 def resolve(track: Track, s: Settings) -> Timed:
     if not track.length:
-        return Timed(track, 0.0, 0.0, 0.0, 0.0, "no length, counts as 0:00")
+        return Timed(track, 0.0, 0.0, 0.0, 0.0, WHY["noLength"], "noLength")
     timed = {"fade": _resolve_fade, "startEnd": _resolve_start_end, "none": _resolve_none}[s.mode](track, s)
     k = tempo_scale(track, s)
-    return Timed(track, timed.a * k, timed.b * k, timed.c * k, timed.d * k, timed.why)
+    return replace(timed, a=timed.a * k, b=timed.b * k, c=timed.c * k, d=timed.d * k)
 
 
 def time_set(timed: list[Timed]) -> SetTiming:

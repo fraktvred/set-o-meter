@@ -331,7 +331,7 @@ function renderWarns() {
   const notes = S.view.notes;
   $('warnBox').hidden = !notes.length; $('noWarn').hidden = !!notes.length;
   if (!notes.length) return;
-  const cueOnly = notes.every(w => /^(whole track|to the track end)/.test(w.why));
+  const cueOnly = notes.every(w => w.note === 'noCues' || w.note === 'noEnd');
   $('warnSummary').textContent = cueOnly ? plural(notes.length, 'track', 'tracks') + ' timed without cues' : plural(notes.length, 'timing note', 'timing notes');
   $('warns').innerHTML = notes.map(w => `<div class="warn" title="${esc(w.why)}"><span class="m" style="font-size:11px;color:#85807a;text-align:right">${esc(w.num)}</span><span class="ellipsis" style="color:#c9c4be">${esc(w.name)}</span><span style="font-size:11px;color:#ff9e66;white-space:nowrap">${esc(w.short)}</span></div>`).join('');
   $('fold').classList.toggle('open', S.warnOpen); $('fold').setAttribute('aria-hidden', String(!S.warnOpen));
