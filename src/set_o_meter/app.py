@@ -21,6 +21,7 @@ from .store import Store, default_path
 from .watch import SETTLE, Watcher
 
 UI = Path(__file__).parent / "ui" / "index.html"
+POCKET = (400, 848)  # the window height includes the title bar; the page itself gets the design's 820 (macOS)
 
 DEFAULTS = {
     "library": None,  # {"id": ..., "path": ...}
@@ -203,6 +204,11 @@ class Api:
             webview.FileDialog.OPEN, file_types=(kinds.get(lib_id, "All files (*.*)"), "All files (*.*)")
         )
         return picked[0] if picked else None
+
+    def reset_window_size(self) -> None:
+        """Back to the design's pocket size (user, 2026-12-04: a button left of Settings)."""
+        if self._window:  # the preview has no window
+            self._window.resize(*POCKET)
 
     def open_releases(self) -> None:
         import webbrowser
@@ -424,8 +430,8 @@ def main() -> None:
         "Set-o-meter",
         str(UI),
         js_api=api,
-        width=400,
-        height=848,  # the window height includes the title bar; the page itself gets the design's 820 (macOS)
+        width=POCKET[0],
+        height=POCKET[1],
         min_size=(400, 560),
         background_color="#14181f",
     )

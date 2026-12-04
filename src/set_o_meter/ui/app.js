@@ -44,7 +44,7 @@ function show(screen) {
   $('pocket').hidden = screen === 'setup';
   $('setup').hidden = screen !== 'setup';
   for (const id of ['loading', 'msg', 'set', 'empty']) $(id).hidden = id !== screen;
-  $('openSettings').hidden = screen === 'setup' || screen === 'loading';
+  $('openSettings').hidden = $('resetSize').hidden = screen === 'setup' || screen === 'loading';
   $('lamp').hidden = $('status').hidden = screen === 'setup';
   if (screen !== 'set') $('stale').hidden = true;
   if (screen !== 'setup') { $('stripTitle').textContent = 'Set-o-meter'; $('closeSettings').hidden = $('stepLabel').hidden = true; }
@@ -630,6 +630,7 @@ async function setupNext() {
 
 function wire() {
   $('openSettings').onclick = () => openSetup('settings');
+  $('resetSize').onclick = () => api().reset_window_size();
   $('closeSettings').onclick = setupNext;
   $('next').onclick = setupNext;
   $('back').onclick = () => { S.setup.step = STEPS[Math.max(0, STEPS.indexOf(S.setup.step) - 1)]; renderSetup(); };
