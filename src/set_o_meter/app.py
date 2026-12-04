@@ -36,7 +36,7 @@ DEFAULTS = {
     "target": 60,
     "numbered": False,
     "startupSequence": True,
-    "playlistSort": "name",  # the picker's order: name, recent (track list last changed) or library (sidebar order)
+    "playlistSort": "recent",  # the picker's order: name, recent (track list last changed) or library (sidebar order)
     "setupDone": False,  # set when Setup's last step reads the library; until then every launch opens Setup
 }
 CHOICES = {

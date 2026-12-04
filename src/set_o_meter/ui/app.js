@@ -595,7 +595,7 @@ function renderSetup() {
   $('tempoRow').hidden = !key; $('tempoLabel').textContent = tl; $('tempoHelp').textContent = help;
   if (key) { $('tempoValue').value = s[key]; $('tempoValue').dataset.key = key; $('tempoUnit').textContent = unit; }
   $('fallback').value = s.fallbackFade;
-  seg($('sortSeg'), [['name', 'Name'], ['recent', 'Recently changed'], ['library', 'As in ' + libShort()]], s.playlistSort, id => change({ playlistSort: id }));
+  seg($('sortSeg'), [['recent', 'Recently changed'], ['name', 'Name'], ['library', 'As in ' + libShort()]], s.playlistSort, id => change({ playlistSort: id }));
   $('sortHelp').textContent = s.playlistSort === 'recent'
     ? 'Newest first, by when tracks were last added or moved. An XML export has no dates, so it falls back to Name.'
     : s.playlistSort === 'library' ? 'The order of your sidebar in ' + libShort() + '.' : 'By folder, then name.';

@@ -100,7 +100,7 @@ bar markers more than as fade points.
   repeated name in one folder gets " #2"): it survives a re-export with playlists added elsewhere, unlike a position.
   A track's id is its `Location` (TrackIDs may be renumbered between exports). rekordbox track ids are `djmdContent.ID`.
   Readers return cues sorted by time.
-- **Playlist order** (Settings, user 2026-12-04): Name, Recently changed or "As in rekordbox". Readers fill
+- **Playlist order** (Settings, user 2026-12-04): Recently changed (the default), Name or "As in rekordbox". Readers fill
   `Playlist.order` (sidebar position: rekordbox walks folders by `Seq`, XML keeps document order) and
   `Playlist.changed`. rekordbox's date is the newest `updated_at` of the playlist row and its song rows (adding or
   moving tracks stamps the song rows, not always the playlist); a removal alone may not count. XML has no dates, so
