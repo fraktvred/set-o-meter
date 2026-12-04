@@ -71,7 +71,8 @@ names, small functions, comments that say why. Record every non-obvious decision
   counted. A second one is ignored with a timing note. The user can drag the line elsewhere; that is remembered per
   playlist.
 - **Target estimate:** if the set already reaches the target, the track it crosses on; otherwise extrapolate from the
-  average time each track adds after overlaps.
+  average time each track adds after overlaps. Shown as "~39 tracks · ~29 more needed": the total, then the gap to
+  the set as it stands (user, 2026-12-04, replacing the design's "drag the line down N tracks").
 
 The engine is `engine.py`: pure functions over reader `Track`s, all times in seconds, every UI number comes from it.
 Where the original CLI and the agreed design differ (fallback fades, no-length tracks, a `-----` first meaning an empty

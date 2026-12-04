@@ -306,10 +306,9 @@ function renderTarget() {
   if (v.crossesAt != null) { need = String(v.need); why = 'crosses at ' + fmt(v.crossesAt); }
   else if (v.need == null) { need = '–'; why = ''; }
   else {
+    // The total needed, then the gap to the set as it is now (user, 2026-12-04: not "drag the line down N tracks").
     need = '~' + v.need;
-    const below = v.count - v.cut;
-    why = below >= v.more ? 'drag the line down ' + plural(v.more, 'track', 'tracks')
-      : below ? 'drag the line to the end, then ' + (v.more - below) + ' more' : v.more + ' more than this playlist';
+    why = '~' + v.more + ' more needed';
   }
   $('need').textContent = need; $('needWhy').textContent = why;
   replay($('need'), 'f', changed('need', need));
