@@ -1,6 +1,6 @@
 [project]
 name = "set-o-meter"
-version = "0.1.0"
+version = "1.0.0"
 description = "Shows how long a DJ playlist plays as a mixed set"
 readme = "README.md"
 license = "MIT"
@@ -28,6 +28,11 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+]
+# The release builds (packaging/set-o-meter.spec): `uv sync --group build`. Pillow turns the PNG icons into .ico/.icns.
+build = [
+    "pyinstaller>=6.22,<7",
+    "pillow>=11",
 ]
 
 [tool.ruff]

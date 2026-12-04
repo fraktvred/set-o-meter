@@ -192,6 +192,13 @@ bar markers more than as fade points.
   where PyQt6 (the `qt` extra) is GPL. Qt's web view is Chromium, so the scrollbar CSS works as on Windows.
 - **Scope:** keep the code small and plain. The UI follows the agreed design; design changes need the user's OK.
 
+## Releases
+
+Only when the user asks for one. PyInstaller builds (`packaging/`), the tag-triggered `.github/workflows/build.yml`, the
+version bump, signing and the DMG: the project skill `release` (`.claude/skills/release/`). macOS ships for Apple
+Silicon only (user, 2026-12-04). The frozen app's hidden `--check` flag (`app.self_check`) is the build's smoke test:
+a module imported lazily belongs in it.
+
 ## Public repo: no real data
 
 No real track, artist, playlist or library data in code, tests, fixtures or commits: invent it. Never commit a

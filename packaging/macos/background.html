@@ -1,0 +1,79 @@
+<!doctype html>
+<!--
+  The DMG window's background in the app's own look (ui/app.css colours, its bundled fonts): the uppercase strip, two
+  flat panels, the drag hint drawn as the set-end line, and the first-open steps as a timing note's orange dot.
+  Rendered by make-background.sh into background.tiff; Finder draws the two icons and their names on top, at the
+  places dmg-settings.py gives (icon centres 160,180 and 480,180). Finder draws the names black over a background
+  picture (seen in Dark appearance), so each sits on a light tag sized to it. The window's content is 400 high under
+  macOS 26's title bar; the 20 px of ground below the status row covers Macs whose title bar is shorter.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; font-weight: 100 900; src: url(../../src/set_o_meter/ui/fonts/inter-latin.woff2); }
+  @font-face { font-family: Geist Mono; font-weight: 100 900; src: url(../../src/set_o_meter/ui/fonts/geist-mono-latin.woff2); }
+  :root {
+    --ground: #0a0c10; --panel: #14181f; --control: #1b1f27;
+    --fg: #f8f5f2; --dim: #c9c4be; --mute: #9a948e;
+    --line: rgba(248, 245, 242, 0.1); --line-soft: rgba(248, 245, 242, 0.06);
+    --violet: #8a6cff; --orange: #ff9e66;
+  }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 640px; height: 420px; overflow: hidden; }
+  body {
+    background: var(--ground); color: var(--dim); position: relative;
+    font: 11px/1 Inter, sans-serif; -webkit-font-smoothing: antialiased;
+  }
+  .m { font-family: Geist Mono, monospace; }
+
+  .strip {
+    position: absolute; top: 0; left: 0; right: 0; height: 24px; background: var(--panel);
+    border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute);
+  }
+  .strip .right { letter-spacing: 0; text-transform: none; font-weight: 400; font-size: 10px; }
+
+  /* Finder puts each icon in the middle of a panel and its name on the panel's light tag */
+  .panel {
+    position: absolute; top: 76px; width: 176px; height: 212px; background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  .panel.left { left: 72px; }
+  .panel.right { left: 392px; }
+  .panel .head {
+    height: 24px; border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; padding: 0 8px;
+    font-size: 11.5px; font-weight: 500; color: var(--dim);
+  }
+  /* sized to Finder's 12 pt names plus 10 a side */
+  .panel .name { position: absolute; top: 177px; height: 18px; border-radius: 3px; background: #e9e5e0; }
+
+  /* the drag hint, drawn as the app's "Set ends here" line */
+  .hint { position: absolute; left: 252px; width: 136px; top: 162px; text-align: center; color: var(--violet); font-size: 10px; }
+  .grip { position: absolute; left: 254px; top: 175px; width: 6px; height: 10px;
+    background: radial-gradient(circle, var(--violet) 1px, transparent 1.3px) 0 0 / 3px 3.3px; }
+  .wire { position: absolute; left: 264px; top: 179px; width: 124px; height: 2px; background: var(--violet); }
+
+  .status {
+    position: absolute; bottom: 20px; left: 0; right: 0; height: 24px; background: var(--panel);
+    border-top: 1px solid var(--line); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--mute);
+  }
+  .status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); margin-right: 2px; }
+  .status b { color: var(--dim); font-weight: 400; }
+</style>
+</head>
+<body>
+  <div class="strip"><span>Set-o-meter</span><span class="right m">Drag to Applications</span></div>
+
+  <div class="panel left"><div class="head">App</div><div class="name" style="left: 42px; width: 90px"></div></div>
+  <div class="panel right"><div class="head">Applications</div><div class="name" style="left: 42px; width: 90px"></div></div>
+
+  <div class="hint m">drag</div>
+  <div class="grip"></div>
+  <div class="wire"></div>
+
+  <div class="status">
+    <span class="dot"></span>First open:<b>System Settings</b>›<b>Privacy &amp; Security</b>›<b>Open Anyway</b>
+  </div>
+</body>
+</html>

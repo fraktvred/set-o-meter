@@ -461,11 +461,29 @@ class Api:
         return len(timing.rows)
 
 
+def self_check() -> None:
+    """`--check`, the release build's smoke test: loads what the window and the readers only import when first used,
+    so a module missing from the frozen app fails the build, not a user's first read. No window opens."""
+    import importlib
+    import sys
+
+    import sqlcipher3  # noqa: F401  pyrekordbox's native SQLCipher
+    from pyrekordbox import MasterDatabase  # noqa: F401
+
+    importlib.import_module("webview.platforms." + {"darwin": "cocoa", "win32": "edgechromium"}.get(sys.platform, "qt"))
+    if not UI.exists():
+        raise SystemExit(f"missing {UI}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Shows how long a DJ playlist plays as a mixed set.")
     parser.add_argument("--demo", action="store_true", help="open an invented library instead of yours")
     parser.add_argument("--debug", action="store_true", help="allow the web inspector")
+    parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.check:
+        self_check()
+        return
 
     import webview
 

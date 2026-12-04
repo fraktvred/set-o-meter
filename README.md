@@ -11,7 +11,7 @@ Reads your DJ library and times the playlist with every transition overlapped, s
 [![Python](https://img.shields.io/badge/python-3.12-470ff4?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
 [![Tests](https://img.shields.io/github/actions/workflow/status/fraktvred/set-o-meter/test.yml?style=flat-square&label=tests)](https://github.com/fraktvred/set-o-meter/actions/workflows/test.yml)
 
-[Features](#-features) · [How a set is timed](#%EF%B8%8F-how-a-set-is-timed) · [Run from source](#%EF%B8%8F-run-from-source) · [FAQ](#-faq)
+[Features](#-features) · [Download](#-download) · [How a set is timed](#%EF%B8%8F-how-a-set-is-timed) · [Run from source](#%EF%B8%8F-run-from-source) · [FAQ](#-faq)
 
 </div>
 
@@ -42,7 +42,21 @@ Reads your DJ library and times the playlist with every transition overlapped, s
 
 ## 📦 Download
 
-No release yet. Until then, [run it from source](#%EF%B8%8F-run-from-source).
+From the [latest release](https://github.com/fraktvred/set-o-meter/releases/latest):
+
+| System | File |
+|---|---|
+| macOS (Apple Silicon) | `set-o-meter-<version>-macos-arm64.dmg`: drag Set-o-meter to Applications |
+| Windows (x64) | `set-o-meter-<version>-windows-x64.zip`: unzip, run `Set-o-meter.exe` |
+| Linux (x64) | `set-o-meter-<version>-linux-x64.AppImage`, or the `.tar.gz` |
+
+The Mac app is not notarised, so the first open asks once: allow it under **System Settings › Privacy & Security › Open Anyway**. Or install from the terminal, with no question asked:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/fraktvred/set-o-meter/main/packaging/macos/install.sh | sh
+```
+
+The Windows and Linux builds pass the automated checks but haven't been tried by hand yet.
 
 ## ⏲️ How a set is timed
 
