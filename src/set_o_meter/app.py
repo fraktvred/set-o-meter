@@ -10,6 +10,8 @@ track when the playlist is reordered.
 """
 
 import argparse
+import os
+import shutil
 import subprocess
 import threading
 import time
@@ -75,24 +77,61 @@ def engine_settings(s: dict) -> engine.Settings:
     )
 
 
+LINUX_COPY = (  # the first one installed wins; Wayland's only where Wayland runs
+    (["wl-copy"], "WAYLAND_DISPLAY"),
+    (["xclip", "-selection", "clipboard"], "DISPLAY"),
+    (["xsel", "--clipboard", "--input"], "DISPLAY"),
+)
+
+
+def linux_copy_command(env: dict, installed) -> list[str]:
+    for cmd, display in LINUX_COPY:
+        if env.get(display) and installed(cmd[0]):
+            return cmd
+    raise RuntimeError("Copying needs wl-copy (Wayland) or xclip or xsel (X11) installed")
+
+
 def copy_to_clipboard(text: str) -> None:
-    if OS == "mac":
-        cmd = ["pbcopy"]
-    elif OS == "win":
-        cmd = ["clip"]
-    else:  # shortcut: Wayland or X11 needs wl-copy or xclip installed; bundle a fallback if Linux users miss it
-        cmd = (
-            ["wl-copy"]
-            if subprocess.run(["which", "wl-copy"], capture_output=True).returncode == 0
-            else [
-                "xclip",
-                "-selection",
-                "clipboard",
-            ]
-        )
-    # clip.exe reads the console code page, UTF-16 keeps names like "Kältezone" intact
-    data = text.encode("utf-16-le") if OS == "win" else text.encode()
-    subprocess.run(cmd, input=data, check=True)
+    if OS == "win":
+        _windows_clipboard(text)
+        return
+    cmd = ["pbcopy"] if OS == "mac" else linux_copy_command(dict(os.environ), shutil.which)
+    subprocess.run(cmd, input=text.encode(), check=True)
+
+
+def _windows_clipboard(text: str) -> None:
+    """Through the Win32 clipboard: clip.exe would flash a console window and guesses the text's encoding.
+    Untested: written from the Win32 documentation, never run on Windows."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    # Handles and pointers are 64-bit: without these declarations ctypes would cut them to 32-bit ints.
+    kernel32.GlobalAlloc.argtypes, kernel32.GlobalAlloc.restype = [wintypes.UINT, ctypes.c_size_t], wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes, kernel32.GlobalLock.restype = [wintypes.HGLOBAL], wintypes.LPVOID
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.SetClipboardData.argtypes, user32.SetClipboardData.restype = (
+        [wintypes.UINT, wintypes.HANDLE],
+        wintypes.HANDLE,
+    )
+    GMEM_MOVEABLE, CF_UNICODETEXT = 0x0002, 13
+
+    data = text.encode("utf-16-le") + b"\x00\x00"
+    if not user32.OpenClipboard(None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        user32.EmptyClipboard()
+        handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        ctypes.memmove(kernel32.GlobalLock(handle), data, len(data))
+        kernel32.GlobalUnlock(handle)
+        if not user32.SetClipboardData(CF_UNICODETEXT, handle):
+            kernel32.GlobalFree(handle)  # the clipboard owns the memory only once SetClipboardData succeeds
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        user32.CloseClipboard()
 
 
 def _playlist(p) -> dict:
@@ -143,6 +182,7 @@ class Api:
         self._settings = {k: saved[k] if k in saved and valid_setting(k, saved[k]) else v for k, v in DEFAULTS.items()}
         if demo:
             self._settings.update(library={"id": DemoKind.id, "path": None}, setupDone=True)
+        self._fit_cue_map()
         self._window = None
         self._tracks: list[Track] = []  # the shown playlist as last read: `check` compares a new read against it
         self._playlist_id: str | None = None
@@ -165,9 +205,17 @@ class Api:
         if unknown:
             raise ValueError(f"unknown settings: {sorted(unknown)}")
         self._settings.update(changes)
+        self._fit_cue_map()
         self._store.data["settings"] = dict(self._settings)
         self._store.save()
         return self._settings
+
+    def _fit_cue_map(self) -> None:
+        """Each program names its cue slots its own way ("Hot cue A" in rekordbox, "Intro start" in Mixxx). A map
+        naming slots the chosen library lacks would time every track as cueless, so it becomes the library's default."""
+        names = self._kind().cue_names
+        if names and not set(self._settings["cueMap"]) <= set(names):
+            self._settings["cueMap"] = list(names[:4])
 
     def _library(self) -> dict:
         return self._settings["library"] or {}

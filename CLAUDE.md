@@ -55,7 +55,10 @@ names, small functions, comments that say why. Record every non-obvious decision
   `/Volumes/`, network or USB drives (FSEvents/inotify don't see those; it polls every 30 s, guessed from the path).
 - macOS replays a folder's recent events when watching starts, so a watcher can fire once right after it starts;
   `check` turns that into nothing.
-- Setup lists all six programs; the four without a reader yet can't be picked (they come with step 5).
+- Setup lists all six programs. Each row carries its kind's `cueNames`, so Setup's cue step offers the chosen
+  program's slots before any read. A kind not found where its program keeps it can still be picked, then pointed at
+  its file with "Change…". `file_filter` must parse with pywebview's `parse_file_type` ("Name (*.ext)") or the dialog
+  raises (`test_libraries.py` checks); Serato's `database V2` has no extension, so its filter is `*.*`. The "can't read" screen offers an XML export only for rekordbox; elsewhere "Choose file…".
 
 ## How a set is timed
 
@@ -89,7 +92,11 @@ log. `libraries.py` only lists the kinds (`SETUP`, plus the demo) and looks one 
 A new library is its reader, its Kind, and one line in `SETUP`. `tests/test_libraries.py` checks that every kind with a
 reader names files to watch.
 
-Each reader names cue slots in its program's own words ("Hot cue A"); `Settings.cue_map` picks four of them.
+Each reader names cue slots in its program's own words ("Hot cue A"); `Settings.cue_map` picks four of them. The
+names are also `Kind.cue_names`, the first four the default map. The map is one app-wide setting, so `Api._fit_cue_map`
+resets it to the library's default whenever it names a slot the chosen library lacks (on a switch, or a stale saved
+file): otherwise every track would silently fall back. Serato, Traktor and Engine DJ all say "Hot cue 1–8", so a map
+survives a switch between them.
 **Memory cues are not read in v1** (user, 2026-12-04, after trying them): they have no slot, so they could only be
 named by position, and adding one before the mix-in shifts every number without any timing note. DJs use them as
 bar markers more than as fade points.
@@ -108,11 +115,44 @@ bar markers more than as fade points.
   repeated name in one folder gets " #2"): it survives a re-export with playlists added elsewhere, unlike a position.
   A track's id is its `Location` (TrackIDs may be renumbered between exports). rekordbox track ids are `djmdContent.ID`.
   Readers return cues sorted by time.
+- **The other four** were written from their formats' sources and checked against sample files found online (kept
+  out of the repo: they hold real track names). The tests build invented equivalents in code. The SQLite readers open
+  the database read-only (`base.open_sqlite`, a `?mode=ro` URI). Default folders: `base.user_folder` asks Windows'
+  registry for Music / Documents, which may have moved into OneDrive.
+- **Traktor** (`readers/traktor.py`, checked on Traktor 2–4 collections): `collection.nml` in
+  `Documents/Native Instruments/Traktor <version>/`, the newest by mtime. A track's key is `VOLUME + DIR + FILE`, as
+  `PRIMARYKEY KEY` (TYPE `TRACK` or `STEM`) names it. `CUE_V2 START` / `LEN` are milliseconds; `HOTCUE` 0–7 the slot,
+  -1 none; `TYPE` 1 Fade In, 2 Fade Out, 4 grid marker, 5 loop. A cue can be a hot cue and a fade marker at once, so
+  it comes back under both names. Older Traktor puts its AutoGrid marker on hot cue 1: a real cue there wins the slot.
+  Smart playlists aren't listed (they hold a search). No playlist dates: Recently changed falls back to Name.
+- **Mixxx** (`readers/mixxx.py`, checked on a real Mixxx 2.5 database): `mixxxdb.sqlite` in `~/Library/Application
+  Support/Mixxx` (or the sandboxed `~/Library/Containers/org.mixxx.mixxx/…`), `%LOCALAPPDATA%\Mixxx`, `~/.mixxx`.
+  `cues.position` / `length` count stereo samples (÷ 2 ÷ `library.samplerate`). Intro (type 6) and outro (7) are
+  ranges: `position` the start (-1 when unset), start + `length` the end (`length` 0 when unset); they are Mixxx's
+  own fade markers, so "Intro start … Outro end" are the default A–D. A saved loop (type 4) on a hot cue button
+  answers to that slot as a loop, like rekordbox's. Only `Playlists.hidden = 0` are listed (1 is
+  Auto DJ, 2 the history); crates aren't, having no order. Mixxx drops deleted tracks from playlists itself.
+  Mixxx's own analysis sets only intro start and outro end, so tracks without hand-set markers get timing notes.
+- **Engine DJ** (`readers/engine_dj.py`): `Music/Engine Library/Database2/m.db`, or one on a drive. Schema major 2
+  (Engine DJ 2.0–4.0) keeps `trackData` / `quickCues` on `Track`; major 3 (4.3 on) in `PerformanceData`; any other
+  major is `LibraryUnreadable`. Blobs are Qt's qCompress (4-byte big-endian length + zlib). Playlists and their
+  entries are linked lists (`nextListId`, `nextEntityId`, 0 = last); every list is a playlist, parents included.
+  Entries from another database (`databaseUuid` ≠ `Information.uuid`) are skipped: their track ids mean other tracks.
+  **Untested on a library Engine DJ filled:** the one real `m.db` found was empty; rows were checked on databases
+  built from libdjinterop's schema dumps for 2.0 and 5.0, with blobs encoded as libdjinterop encodes them.
+- **Serato** (`readers/serato.py`, `serato_tags.py`): the library is the `_Serato_` folder in Music (the user points
+  to it by choosing its `database V2`). Crates are `Subcrates/*.crate`, a subcrate's name joined by `%%`. Paths in
+  crates and the database start at the root of the drive whose `_Serato_` lists them. Track details come from
+  `database V2`; hot cues from the audio files' "Serato Markers2" tags (MP3 / WAV / AIFF ID3, M4A freeform atom, FLAC
+  comment), checked against Mixxx's test dumps and two MP3s Serato tagged. The tags are parsed with the standard
+  library: mutagen is GPL and this app is MIT. Parsed tags are cached by file mtime and size. Not read: Ogg files,
+  smart crates, the sidebar order (`neworder.pref`), and the `_Serato_` folders of other drives.
 - **Playlist order** (Settings, user 2026-12-04): Recently changed (the default), Name or "As in rekordbox". Readers fill
   `Playlist.order` (sidebar position: rekordbox walks folders by `Seq`, XML keeps document order) and
   `Playlist.changed`. rekordbox's date is the newest `updated_at` of the playlist row and its song rows (adding or
-  moving tracks stamps the song rows, not always the playlist); a removal alone may not count. XML has no dates, so
-  Recently changed falls back to Name there. The page sorts (`sortedPlaylists` in `app.js`); newest-first mixes
+  moving tracks stamps the song rows, not always the playlist); a removal alone may not count. XML and Traktor have no
+  dates, so Recently changed falls back to Name there. Mixxx: the newer of `date_modified` and the last track's
+  `pl_datetime_added`; Engine DJ: `lastEditTime`; Serato: the crate file's mtime. The page sorts (`sortedPlaylists` in `app.js`); newest-first mixes
   folders, so the picker drops its folder headings and prefixes each row with its folder.
 - `tests/test_real_library.py` is an opt-in smoke test over the local rekordbox library
   (`SET_O_METER_REAL_LIBRARY=1`); it prints counts only.
@@ -128,6 +168,11 @@ bar markers more than as fade points.
 - **Scrollbar:** drawn by the app with `::-webkit-scrollbar`, with marks in the gutter for the set end and timing notes.
 - **Reduce motion:** with the system setting on, every animation is instant.
 - **Shortcuts:** ⌘ on macOS, Ctrl elsewhere.
+- **Windows and Linux** are written for but never run by hand; `.github/workflows/test.yml` runs the checks on all
+  three. Copying: Windows through the Win32 clipboard via ctypes (clip.exe would flash a console window and guess the
+  encoding; the ctypes code is untested), Linux through wl-copy, xclip or xsel, whichever runs for the session's
+  display. rekordbox has no Linux version; Traktor, Serato and Engine DJ neither, but a file from a drive can be
+  chosen. pywebview needs GTK or Qt on Linux; which one to depend on is a packaging decision, still open.
 - **Scope:** keep the code small and plain. The UI follows the agreed design; design changes need the user's OK.
 
 ## Public repo: no real data

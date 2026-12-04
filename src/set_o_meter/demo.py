@@ -91,6 +91,7 @@ class DemoKind(Kind):
 
     id, name, sub = "demo", "Demo library", "An invented library"
     ready = True
+    cue_names = DemoReader.cue_names
 
     def open(self, path: str | None) -> DemoReader:
         return DemoReader()

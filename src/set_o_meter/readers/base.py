@@ -1,6 +1,8 @@
 """What every library reader returns, and what every kind of library answers. Readers only read: none of them ever
 writes to a library."""
 
+import os
+import sqlite3
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -70,6 +72,38 @@ def home_short(path: Path) -> str:
     return "~" + str(path)[len(home) :] if str(path).startswith(home) else str(path)
 
 
+# Windows' registry names for the user's folders. They may live elsewhere than ~\Music, e.g. moved into OneDrive.
+WINDOWS_FOLDERS = {"Music": "My Music", "Documents": "Personal"}
+
+
+def user_folder(name: str) -> Path:
+    """The user's Music or Documents folder, where Serato, Engine DJ and Traktor keep their libraries."""
+    if OS == "win":
+        try:
+            import winreg
+
+            key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                return Path(os.path.expandvars(winreg.QueryValueEx(k, WINDOWS_FOLDERS[name])[0]))
+        except OSError:
+            pass
+    return Path.home() / name
+
+
+def open_sqlite(path: Path) -> sqlite3.Connection:
+    """A library database opened read-only, so no reader can ever write to it. Raises LibraryMissing or
+    LibraryUnreadable, as Kind.open does."""
+    if not path.is_file():
+        raise LibraryMissing
+    try:
+        db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)  # as_uri: the paths have spaces
+        db.row_factory = sqlite3.Row
+        db.execute("SELECT count(*) FROM sqlite_master").fetchone()  # a file that isn't SQLite fails here
+        return db
+    except sqlite3.Error as e:
+        raise LibraryUnreadable(str(e)) from e
+
+
 @dataclass(frozen=True)
 class SetupRow:
     status: str  # the small word beside the name: "found", "not found", "needs export", …
@@ -87,6 +121,9 @@ class Kind:
     ready = False  # whether a reader exists
     picked = False  # read only from a file the user picks (Setup asks for it), never found by the app itself
     file_filter = "All files (*.*)"  # the file dialog's filter when the user points to the library's file
+    # Every cue slot its reader names, in the software's own order: Setup's cue step needs them before the first read,
+    # and the first four are the cue map's default when the user switches to this library.
+    cue_names: tuple[str, ...] = ()
 
     def __init__(self, id: str = "", name: str = "", sub: str = ""):
         self.id, self.name, self.sub = id or self.id, name or self.name, sub or self.sub

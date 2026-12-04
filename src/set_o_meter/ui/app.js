@@ -26,7 +26,9 @@ const S = {
   picker: { open: false, hl: 0, items: [] }, boot: null, copyTimer: 0, ver: {},
 };
 const mod = () => S.os === 'mac' ? '⌘' : 'Ctrl+';
-const libShort = () => (S.software || 'rekordbox').replace(/ \d.*$/, '');
+// The software as the read named it; before a read (or when it failed), the chosen library's name in Setup.
+const chosenLib = () => S.libs.find(l => l.id === S.settings.library?.id) || {};
+const libShort = () => (S.software || chosenLib().name || 'rekordbox').replace(/ \d.*$/, '');
 const currentPlaylist = () => S.playlists.find(p => p.id === S.pid);
 const libKey = () => JSON.stringify(S.settings.library);
 
@@ -74,6 +76,7 @@ async function openLibrary() {
   const sequence = S.settings.startupSequence && !still.matches && await api().first_read();
   show('loading'); setStatus('#8a6cff', 'reading');
   const boot = startLoading(sequence);
+  S.software = ''; // the library may have changed since the last read: messages name the chosen one until this read
   const lib = await api().open_library();
   if (lib.error) { stopLoading(); return showMsg(lib.error, lib.detail); }
   S.software = lib.software; S.cueNames = lib.cueNames; S.playlists = lib.playlists;
@@ -175,10 +178,14 @@ const MSG = {
   noLibrary: () => ['No DJ library found', 'Set-o-meter reads rekordbox, Serato, Traktor, Engine DJ and Mixxx. If your library lives somewhere else, point to its folder.',
     S.libs.map(l => logLine(l.name.replace(' 6 or 7', ' 6 / 7'), l.found ? 'found' : 'none')).join('\n'),
     [['Look again', 0, openLibrary], ['Choose folder…', 1, () => openSetup('settings')]], ['#ff5f52', 'not found']],
+  // Only rekordbox has an XML export to fall back on; the other libraries can be pointed at another file instead.
   dbChanged: detail => [libShort() + ' changed how it stores its library',
-    'Your ' + libShort() + ' saved its library in a way this version of Set-o-meter can\'t read yet. An update will fix it. Until then, read an XML export instead.',
+    'Your ' + libShort() + ' saved its library in a way this version of Set-o-meter can\'t read yet. An update will fix it.' +
+      (S.settings.library?.id === 'rekordbox' ? ' Until then, read an XML export instead.' : ''),
     [logLine('library', 'found'), logLine('read', 'failed'), '', detail || ''].join('\n'),
-    [['Check for update', 0, () => api().open_releases()], ['Use an XML export', 1, useXml]], ['#ff9e66', "can't read"]],
+    [['Check for update', 0, () => api().open_releases()],
+      S.settings.library?.id === 'rekordbox' ? ['Use an XML export', 1, useXml] : ['Choose file…', 1, () => openSetup('settings')]],
+    ['#ff9e66', "can't read"]],
   gone: () => ['This playlist is gone from ' + libShort(),
     ($('pickerLabel').textContent.split(' / ').pop()) + ' was deleted in ' + libShort() + ' since Set-o-meter last read it. Pick another playlist to carry on.',
     [logLine('playlist', $('pickerLabel').textContent.split(' / ').pop()), logLine('now', 'not in ' + libShort())].join('\n'),
@@ -584,7 +591,7 @@ function renderSetup() {
     row.innerHTML = `<span style="flex:1;color:#c9c4be">${label}</span>`;
     if (typeof slot === 'number') {
       const sel = document.createElement('select'); sel.className = 'btn'; sel.setAttribute('aria-label', label);
-      sel.innerHTML = S.cueNames.map(n => `<option${n === map[slot] ? ' selected' : ''}>${esc(n)}</option>`).join('');
+      sel.innerHTML = (chosenLib().cueNames || S.cueNames).map(n => `<option${n === map[slot] ? ' selected' : ''}>${esc(n)}</option>`).join('');
       sel.onchange = () => { const m = [...map]; m[slot] = sel.value; change({ cueMap: m }); };
       row.append(sel);
     } else row.append(numberField(slot, 'bars', label));
@@ -597,7 +604,7 @@ function renderSetup() {
   $('fallback').value = s.fallbackFade;
   seg($('sortSeg'), [['recent', 'Recently changed'], ['name', 'Name'], ['library', 'As in ' + libShort()]], s.playlistSort, id => change({ playlistSort: id }));
   $('sortHelp').textContent = s.playlistSort === 'recent'
-    ? 'Newest first, by when tracks were last added or moved. An XML export has no dates, so it falls back to Name.'
+    ? 'Newest first, by when tracks were last added or moved. rekordbox XML and Traktor keep no dates, so they fall back to Name.'
     : s.playlistSort === 'library' ? 'The order of your sidebar in ' + libShort() + '.' : 'By folder, then name.';
   $('anim').setAttribute('aria-checked', String(!!s.startupSequence)); $('animLabel').textContent = s.startupSequence ? 'On' : 'Off';
 

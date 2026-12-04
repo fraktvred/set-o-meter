@@ -119,6 +119,7 @@ class RekordboxKind(Kind):
     id, name, sub = "rekordbox", "rekordbox 6 or 7", "Reads the library directly"
     ready = True
     file_filter = "rekordbox database (*.db)"
+    cue_names = CUE_NAMES
 
     def setup_row(self, path: str | None) -> SetupRow:
         if OS == "linux":

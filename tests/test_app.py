@@ -4,7 +4,7 @@ bridge carries."""
 import json
 
 from set_o_meter import libraries
-from set_o_meter.app import Api
+from set_o_meter.app import Api, linux_copy_command
 from set_o_meter.readers.base import Cue, Kind, LibraryMissing, LibraryUnreadable, Playlist, Track
 
 
@@ -148,6 +148,44 @@ def test_a_library_that_fails_gives_an_error_screen_and_never_a_change(monkeypat
     monkeypatch.setattr(kind, "open", lambda path: lib)
     monkeypatch.setattr(lib, "playlists", lambda: 1 / 0)  # a read that breaks halfway, e.g. a locked database
     assert api.check() == {"changed": False, "playlists": None}
+
+
+def test_switching_library_resets_a_cue_map_naming_slots_it_lacks(tmp_path):
+    path = tmp_path / "state.json"
+    api = Api(store_path=path)
+    api.save_settings(
+        {"library": {"id": "rekordbox", "path": None}, "cueMap": ["Hot cue A", "Hot cue C", "Hot cue B", "Hot cue H"]}
+    )
+    assert api._settings["cueMap"] == ["Hot cue A", "Hot cue C", "Hot cue B", "Hot cue H"]  # the user's own map stays
+    api.save_settings({"library": {"id": "mixxx", "path": None}})
+    assert api._settings["cueMap"] == ["Intro start", "Intro end", "Outro start", "Outro end"]
+    api.save_settings(
+        {"library": {"id": "serato", "path": None}, "cueMap": ["Hot cue 1", "Hot cue 2", "Hot cue 7", "Hot cue 8"]}
+    )
+    api.save_settings({"library": {"id": "engine", "path": None}})  # Engine names its slots as Serato does
+    assert api._settings["cueMap"] == ["Hot cue 1", "Hot cue 2", "Hot cue 7", "Hot cue 8"]
+    path.write_text(
+        '{"settings": {"library": {"id": "traktor"}, "cueMap": ["Hot cue A", "Hot cue B", "Hot cue C", "Hot cue D"]}}'
+    )
+    assert Api(store_path=path)._settings["cueMap"] == ["Hot cue 1", "Hot cue 2", "Hot cue 3", "Hot cue 4"]
+
+
+def test_setup_lists_each_librarys_cue_names():
+    rows = {r["id"]: r for r in demo().libraries()}
+    assert rows["rekordbox"]["cueNames"][:2] == ["Hot cue A", "Hot cue B"]
+    assert rows["traktor"]["cueNames"][-2:] == ["Fade In", "Fade Out"]
+
+
+def test_linux_copies_with_what_is_installed_for_its_display():
+    installed = {"xclip", "wl-copy"}.__contains__
+    assert linux_copy_command({"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}, installed) == ["wl-copy"]
+    assert linux_copy_command({"DISPLAY": ":0"}, installed)[0] == "xclip"
+    assert linux_copy_command({"DISPLAY": ":0"}, {"xsel"}.__contains__)[0] == "xsel"
+    try:
+        linux_copy_command({}, installed)
+    except RuntimeError:
+        return
+    raise AssertionError("copying without a display claimed a command")
 
 
 def test_unknown_settings_are_refused():

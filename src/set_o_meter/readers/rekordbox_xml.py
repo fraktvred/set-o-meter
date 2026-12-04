@@ -88,6 +88,7 @@ class RekordboxXmlKind(Kind):
     ready = True
     file_filter = "rekordbox XML (*.xml)"
     picked = True
+    cue_names = CUE_NAMES
 
     def setup_row(self, path: str | None) -> SetupRow:
         if path:
