@@ -3,12 +3,13 @@
 import logging
 from pathlib import Path
 
-from .base import Cue, Playlist, Track
+from .base import MEMORY_CUE_NAMES, Cue, Playlist, Track, memory_cues
 
-# djmdCue.Kind → hot cue letter. Kind 0 is a memory cue (not addressable by name, so not read); 4 never appears.
+# djmdCue.Kind → hot cue letter; 0 is a memory cue, 4 never appears.
 # Checked against a rekordbox 7 library and its XML export, where POSITION_MARK Num 0–7 are A–H.
 KIND_TO_LETTER = {1: "A", 2: "B", 3: "C", 5: "D", 6: "E", 7: "F", 8: "G", 9: "H"}
-CUE_NAMES = tuple(f"Hot cue {letter}" for letter in KIND_TO_LETTER.values())
+MEMORY = 0
+CUE_NAMES = (*(f"Hot cue {letter}" for letter in KIND_TO_LETTER.values()), *MEMORY_CUE_NAMES)
 FOLDER, SMART = 1, 4  # djmdPlaylist.Attribute; 0 is a plain playlist
 
 
@@ -52,16 +53,20 @@ class RekordboxReader:
         else:
             contents = [s.Content for s in sorted(playlist.Songs, key=lambda s: s.TrackNo)]
 
-        cues: dict[str, list[Cue]] = {}
+        hot: dict[str, list[Cue]] = {}
+        memory: dict[str, list[Cue]] = {}
         ids = {c.ID for c in contents}
         rows = self._db.query(m.DjmdCue).filter(
             m.DjmdCue.ContentID.in_(ids),
             m.DjmdCue.rb_local_deleted == 0,
-            m.DjmdCue.Kind.in_(KIND_TO_LETTER),
+            m.DjmdCue.Kind.in_([*KIND_TO_LETTER, MEMORY]),
         )
         for r in rows:
             loop = (r.OutMsec or -1) > 0  # OutMsec is -1 on a plain cue
-            cues.setdefault(r.ContentID, []).append(Cue(f"Hot cue {KIND_TO_LETTER[r.Kind]}", r.InMsec / 1000, loop))
+            if r.Kind == MEMORY:
+                memory.setdefault(r.ContentID, []).append(Cue("", r.InMsec / 1000, loop))
+            else:
+                hot.setdefault(r.ContentID, []).append(Cue(f"Hot cue {KIND_TO_LETTER[r.Kind]}", r.InMsec / 1000, loop))
 
         return [
             Track(
@@ -69,7 +74,7 @@ class RekordboxReader:
                 artist=c.Artist.Name if c.Artist else "",
                 length=float(c.Length or 0),
                 bpm=(c.BPM or 0) / 100,  # stored as BPM × 100
-                cues=tuple(cues.get(c.ID, ())),
+                cues=(*hot.get(c.ID, ()), *memory_cues(memory.get(c.ID, []))),
             )
             for c in contents
         ]

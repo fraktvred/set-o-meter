@@ -3,10 +3,10 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from .base import Cue, Playlist, Track
+from .base import MEMORY_CUE_NAMES, Cue, Playlist, Track, memory_cues
 
-LETTERS = "ABCDEFGH"  # POSITION_MARK Num 0–7; Num -1 is a memory cue, not addressable by name, so not read
-CUE_NAMES = tuple(f"Hot cue {letter}" for letter in LETTERS)
+LETTERS = "ABCDEFGH"  # POSITION_MARK Num 0–7; Num -1 is a memory cue
+CUE_NAMES = (*(f"Hot cue {letter}" for letter in LETTERS), *MEMORY_CUE_NAMES)
 FOLDER, PLAYLIST = "0", "1"  # NODE Type
 LOOP = "4"  # POSITION_MARK Type; 0 is a plain cue
 
@@ -19,11 +19,15 @@ def _float(value: str | None) -> float:
 
 
 def _track(el: ET.Element) -> Track:
-    cues = []
+    cues, memory = [], []
     for pm in el.iter("POSITION_MARK"):
         num = int(pm.get("Num", "-1"))
+        at, loop = _float(pm.get("Start")), pm.get("Type") == LOOP
         if 0 <= num < len(LETTERS):
-            cues.append(Cue(f"Hot cue {LETTERS[num]}", _float(pm.get("Start")), pm.get("Type") == LOOP))
+            cues.append(Cue(f"Hot cue {LETTERS[num]}", at, loop))
+        elif num == -1:
+            memory.append(Cue("", at, loop))
+    cues += memory_cues(memory)
     return Track(
         title=el.get("Name", ""),
         artist=el.get("Artist", ""),
