@@ -44,11 +44,18 @@ function show(screen) {
   $('pocket').hidden = screen === 'setup';
   $('setup').hidden = screen !== 'setup';
   for (const id of ['loading', 'msg', 'set', 'empty']) $(id).hidden = id !== screen;
-  $('openSettings').hidden = $('resetSize').hidden = screen === 'setup' || screen === 'loading';
+  $('openSettings').hidden = screen === 'setup' || screen === 'loading';
+  showResetSize(); // after openSettings: it follows its visibility
   $('lamp').hidden = $('status').hidden = screen === 'setup';
   if (screen !== 'set') $('stale').hidden = true;
   if (screen !== 'setup') { $('stripTitle').textContent = 'Set-o-meter'; $('closeSettings').hidden = $('stepLabel').hidden = true; }
   pickerDim(screen === 'loading' || screen === 'msg');
+}
+// Only once the window was resized. The window always opens at the pocket size, so the page's size when pywebview is
+// ready (`init`; earlier the window may not have its size yet) is that size on every OS, whatever its title bar.
+function showResetSize() {
+  const pocket = S.pocketPage || [innerWidth, innerHeight];
+  $('resetSize').hidden = $('openSettings').hidden || (innerWidth === pocket[0] && innerHeight === pocket[1]);
 }
 function setStatus(lamp, text, cls) {
   $('lamp').style.background = lamp; $('status').textContent = text;
@@ -687,6 +694,7 @@ function wire() {
   document.addEventListener('pointerdown', () => { if (S.boot?.sequence) finishSequence(); }, true);
   document.addEventListener('keydown', onKey);
   window.addEventListener('focus', onFocus);
+  window.addEventListener('resize', showResetSize);
 }
 
 function onKey(e) {
@@ -712,6 +720,7 @@ const FORCE = {
 };
 
 async function init() {
+  S.pocketPage = [innerWidth, innerHeight];
   wire();
   const st = await api().start();
   S.os = st.os; S.settings = st.settings; S.libs = st.libraries;
