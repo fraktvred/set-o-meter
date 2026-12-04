@@ -83,6 +83,12 @@ the CLI's totals exactly; keep it that way when changing the maths.
 
 ## Readers
 
+Each kind of library is a `Kind` (`readers/base.py`) beside its reader: Setup's row, the files the watcher watches, how
+to open it (raising `LibraryMissing` / `LibraryUnreadable`), the file dialog filter, and its file's name in the status
+log. `libraries.py` only lists the kinds (`SETUP`, plus the demo) and looks one up by id; `app.py` names no library.
+A new library is its reader, its Kind, and one line in `SETUP`. `tests/test_libraries.py` checks that every kind with a
+reader names files to watch.
+
 Each reader names cue slots in its program's own words ("Hot cue A"); `Settings.cue_map` picks four of them.
 **Memory cues are not read in v1** (user, 2026-12-04, after trying them): they have no slot, so they could only be
 named by position, and adding one before the mix-in shifts every number without any timing note. DJs use them as

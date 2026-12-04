@@ -624,8 +624,8 @@ async function change(changes) {
 async function pickLibrary(id) {
   const lib = S.libs.find(l => l.id === id);
   let path = null;
-  if (id === 'rekordboxXml' && !lib.found) { path = await api().choose_file(id); if (!path) return; }
-  else if (id === 'rekordboxXml') path = S.settings.library?.path;
+  if (lib.picked && !lib.found) { path = await api().choose_file(id); if (!path) return; }
+  else if (lib.picked) path = S.settings.library?.path;
   await change({ library: { id, path } });
   S.libs = await api().libraries(); renderSetup();
 }

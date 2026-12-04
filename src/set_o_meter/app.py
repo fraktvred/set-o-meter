@@ -16,7 +16,8 @@ import time
 from pathlib import Path
 
 from . import engine, libraries
-from .readers.base import Track
+from .demo import DemoKind
+from .readers.base import OS, LibraryMissing, LibraryUnreadable, Track
 from .store import Store, default_path
 from .watch import SETTLE, Watcher
 
@@ -74,9 +75,9 @@ def engine_settings(s: dict) -> engine.Settings:
 
 
 def copy_to_clipboard(text: str) -> None:
-    if libraries.OS == "mac":
+    if OS == "mac":
         cmd = ["pbcopy"]
-    elif libraries.OS == "win":
+    elif OS == "win":
         cmd = ["clip"]
     else:  # shortcut: Wayland or X11 needs wl-copy or xclip installed; bundle a fallback if Linux users miss it
         cmd = (
@@ -89,7 +90,7 @@ def copy_to_clipboard(text: str) -> None:
             ]
         )
     # clip.exe reads the console code page, UTF-16 keeps names like "Kältezone" intact
-    data = text.encode("utf-16-le") if libraries.OS == "win" else text.encode()
+    data = text.encode("utf-16-le") if OS == "win" else text.encode()
     subprocess.run(cmd, input=data, check=True)
 
 
@@ -130,7 +131,7 @@ class Api:
         saved = self._store.section("settings")
         self._settings = {k: saved[k] if k in saved and valid_setting(k, saved[k]) else v for k, v in DEFAULTS.items()}
         if demo:
-            self._settings.update(library={"id": "demo", "path": None}, setupDone=True)
+            self._settings.update(library={"id": DemoKind.id, "path": None}, setupDone=True)
         self._window = None
         self._tracks: list[Track] = []
         self._playlist_id: str | None = None
@@ -144,7 +145,7 @@ class Api:
 
     def start(self) -> dict:
         """What the page needs to draw its first screen."""
-        return {"os": libraries.OS, "settings": self._settings, "libraries": self.libraries()}
+        return {"os": OS, "settings": self._settings, "libraries": self.libraries()}
 
     def libraries(self) -> list[dict]:
         return libraries.available(self._settings["library"])
@@ -176,9 +177,11 @@ class Api:
             mem["lines"] = {}
         return mem
 
+    def _kind(self):
+        return libraries.kind(self._library().get("id", ""))
+
     def _open(self):
-        lib = self._library()
-        return libraries.open_reader(lib.get("id", ""), lib.get("path"))
+        return self._kind().open(self._library().get("path"))
 
     def _closed(self, reader) -> None:
         reader.close()
@@ -188,10 +191,8 @@ class Api:
         """The file dialog for a library's file. Returns the path, or None when cancelled."""
         import webview
 
-        kinds = {"rekordboxXml": "rekordbox XML (*.xml)", "rekordbox": "rekordbox database (*.db)"}
-        picked = self._window.create_file_dialog(
-            webview.FileDialog.OPEN, file_types=(kinds.get(lib_id, "All files (*.*)"), "All files (*.*)")
-        )
+        types = tuple(dict.fromkeys((libraries.kind(lib_id).file_filter, "All files (*.*)")))
+        picked = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=types)
         return picked[0] if picked else None
 
     def reset_window_size(self) -> None:
@@ -217,9 +218,9 @@ class Api:
         with self._lock:
             try:
                 reader = self._open()
-            except libraries.LibraryMissing:
+            except LibraryMissing:
                 return {"error": "noLibrary"}
-            except libraries.LibraryUnreadable as e:
+            except LibraryUnreadable as e:
                 return {"error": "dbChanged", "detail": str(e)}
             try:
                 playlists = reader.playlists()
@@ -252,9 +253,9 @@ class Api:
                     tracks = reader.tracks(playlist_id)
                 finally:
                     self._closed(reader)
-            except libraries.LibraryMissing:
+            except LibraryMissing:
                 return {"error": "noLibrary"}
-            except libraries.LibraryUnreadable as e:
+            except LibraryUnreadable as e:
                 return {"error": "dbChanged", "detail": str(e)}
             changed, added = compare(self._tracks, tracks) if playlist_id == self._playlist_id else ([], [])
             self._tracks, self._playlist_id = tracks, playlist_id
@@ -265,10 +266,7 @@ class Api:
             self._store.save()
             software = reader.software
             name = next(p.name for p in playlists if p.id == playlist_id)
-        if lib.get("path"):
-            source = Path(lib["path"]).name
-        else:
-            source = "master.db" if lib.get("id") == "rekordbox" else "library"
+        source = self._kind().source(lib.get("path"))
         view = self.view(cut)
         view.update(playlists=[_playlist(p) for p in playlists], changed=changed, added=added, lineReset=reset)
         view["log"] = [
@@ -334,8 +332,7 @@ class Api:
             return
         if self._watcher:
             self._watcher.stop()
-        lib = self._library()
-        files = libraries.library_files(lib.get("id", ""), lib.get("path"))
+        files = self._kind().files(self._library().get("path"))
         self._watcher = Watcher(files, self._library_written) if files else None
         self._watched = key
 

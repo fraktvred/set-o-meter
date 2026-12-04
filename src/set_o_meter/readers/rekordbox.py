@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from .base import Cue, Playlist, Track
+from .base import OS, Cue, Kind, LibraryMissing, LibraryUnreadable, Playlist, SetupRow, Track, home_short
 
 # djmdCue.Kind → hot cue letter. Kind 0 is a memory cue (not addressable by name, so not read); 4 never appears.
 # Checked against a rekordbox 7 library and its XML export, where POSITION_MARK Num 0–7 are A–H.
@@ -93,3 +93,57 @@ class RekordboxReader:
             )
             for c in contents
         ]
+
+
+def find_db() -> tuple[Path, str] | None:
+    """master.db of the newest rekordbox installed, as pyrekordbox finds it, and that rekordbox's name."""
+    if OS == "linux":
+        return None
+    try:
+        from pyrekordbox import config
+    except ImportError:
+        return None
+    for major in ("7", "6"):
+        try:
+            path = Path(config.get_config(f"rekordbox{major}", "db_path"))
+        except Exception:  # pyrekordbox raises plain errors when a version isn't installed
+            continue
+        if path.is_file():
+            return path, f"rekordbox {major}"
+    return None
+
+
+class RekordboxKind(Kind):
+    """rekordbox 6 or 7, read from master.db where rekordbox keeps it, or from a master.db the user points to."""
+
+    id, name, sub = "rekordbox", "rekordbox 6 or 7", "Reads the library directly"
+    ready = True
+    file_filter = "rekordbox database (*.db)"
+
+    def setup_row(self, path: str | None) -> SetupRow:
+        if OS == "linux":
+            return SetupRow("not on Linux", "Use an XML export from rekordbox 6 or 7", False)
+        found = find_db()
+        if found:
+            return SetupRow("found", home_short(found[0]), True)
+        return SetupRow("not found", "rekordbox 6 or 7 isn't installed", False)
+
+    def files(self, path: str | None) -> list[Path]:
+        db = Path(path) if path else (find_db() or (None,))[0]
+        # rekordbox writes to SQLite's write-ahead file first and folds it into master.db later
+        return [db, db.with_name(db.name + "-wal")] if db else []
+
+    def open(self, path: str | None) -> RekordboxReader:
+        db, software = (Path(path), "rekordbox") if path else find_db() or (None, "")
+        if not db or not db.is_file():
+            raise LibraryMissing
+        try:
+            reader = RekordboxReader(db)
+            reader.software = software
+            reader.playlists()  # decrypting happens lazily: fail here, not on the first playlist
+            return reader
+        except Exception as e:
+            raise LibraryUnreadable(str(e)) from e
+
+    def source(self, path: str | None) -> str:
+        return Path(path).name if path else "master.db"

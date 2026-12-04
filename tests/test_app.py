@@ -5,7 +5,7 @@ import json
 
 from set_o_meter import libraries
 from set_o_meter.app import Api
-from set_o_meter.readers.base import Cue, Playlist, Track
+from set_o_meter.readers.base import Cue, Kind, Playlist, Track
 
 
 def demo() -> Api:
@@ -79,7 +79,9 @@ class FakeLibrary:
 
 def fake(monkeypatch, tmp_path, titles):
     lib = FakeLibrary(titles)
-    monkeypatch.setattr(libraries, "open_reader", lambda *_: lib)
+    kind = Kind("fake")
+    monkeypatch.setattr(kind, "open", lambda path: lib)
+    monkeypatch.setitem(libraries.KINDS, "fake", kind)
     api = Api(store_path=tmp_path / "state.json")
     api.save_settings({"library": {"id": "fake", "path": None}, "setupDone": True})
     return api, lib

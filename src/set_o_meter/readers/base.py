@@ -1,7 +1,12 @@
-"""What every library reader returns. Readers only read: none of them ever writes to a library."""
+"""What every library reader returns, and what every kind of library answers. Readers only read: none of them ever
+writes to a library."""
 
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol
+
+OS = "mac" if sys.platform == "darwin" else "win" if sys.platform.startswith("win") else "linux"
 
 
 @dataclass(frozen=True)
@@ -49,3 +54,55 @@ class Reader(Protocol):
         ...
 
     def close(self) -> None: ...
+
+
+class LibraryMissing(Exception):
+    """The chosen library file isn't there: the No library screen."""
+
+
+class LibraryUnreadable(Exception):
+    """The file is there but can't be read, e.g. a rekordbox update the bundled pyrekordbox can't decrypt yet."""
+
+
+def home_short(path: Path) -> str:
+    """A path as Setup shows it, with ~ for the home folder."""
+    home = str(Path.home())
+    return "~" + str(path)[len(home) :] if str(path).startswith(home) else str(path)
+
+
+@dataclass(frozen=True)
+class SetupRow:
+    status: str  # the small word beside the name: "found", "not found", "needs export", …
+    path: str  # where it is, or what to do instead
+    found: bool  # whether it can be read as it is
+
+
+class Kind:
+    """One kind of library: everything the app knows about it lives in its subclass, beside its reader. `libraries`
+    lists them. The defaults are those of a kind without a reader yet: Setup shows it, nothing opens it."""
+
+    id = ""
+    name = ""  # Setup's name for it
+    sub = ""  # Setup's line under the name
+    ready = False  # whether a reader exists
+    picked = False  # read only from a file the user picks (Setup asks for it), never found by the app itself
+    file_filter = "All files (*.*)"  # the file dialog's filter when the user points to the library's file
+
+    def __init__(self, id: str = "", name: str = "", sub: str = ""):
+        self.id, self.name, self.sub = id or self.id, name or self.name, sub or self.sub
+
+    def setup_row(self, path: str | None) -> SetupRow:
+        """What Setup says about it; `path` is the one saved for this kind, if it is the chosen library."""
+        return SetupRow("", "", False)
+
+    def files(self, path: str | None) -> list[Path]:
+        """The files whose writes mean the library may have changed: the watcher watches these. Empty: never watched."""
+        return []
+
+    def open(self, path: str | None) -> Reader:
+        """A reader on the library. Raises LibraryMissing or LibraryUnreadable."""
+        raise LibraryMissing
+
+    def source(self, path: str | None) -> str:
+        """The library's file as the status log names it."""
+        return Path(path).name if path else "library"

@@ -3,7 +3,7 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from .base import Cue, Playlist, Track
+from .base import Cue, Kind, LibraryMissing, LibraryUnreadable, Playlist, SetupRow, Track, home_short
 
 LETTERS = "ABCDEFGH"  # POSITION_MARK Num 0–7; Num -1 is a memory cue, not addressable by name, so not read
 CUE_NAMES = tuple(f"Hot cue {letter}" for letter in LETTERS)
@@ -79,3 +79,28 @@ class RekordboxXmlReader:
         _, node = self._nodes[playlist_id]
         by_key = self._by_location if node.get("KeyType") == "1" else self._by_id
         return [_track(by_key[e.get("Key")]) for e in node.findall("TRACK") if e.get("Key") in by_key]
+
+
+class RekordboxXmlKind(Kind):
+    """An XML export, read from the file the user picks."""
+
+    id, name, sub = "rekordboxXml", "rekordbox XML", "Reads a collection exported as XML from any rekordbox"
+    ready = True
+    file_filter = "rekordbox XML (*.xml)"
+    picked = True
+
+    def setup_row(self, path: str | None) -> SetupRow:
+        if path:
+            return SetupRow("found", home_short(Path(path)), True)
+        return SetupRow("needs export", "Choose rekordbox.xml…", False)
+
+    def files(self, path: str | None) -> list[Path]:
+        return [Path(path)] if path else []
+
+    def open(self, path: str | None) -> RekordboxXmlReader:
+        if not path or not Path(path).is_file():
+            raise LibraryMissing
+        try:
+            return RekordboxXmlReader(Path(path))
+        except Exception as e:  # ElementTree.ParseError, or an XML that isn't a rekordbox export
+            raise LibraryUnreadable(str(e)) from e

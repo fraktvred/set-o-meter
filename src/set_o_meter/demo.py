@@ -1,7 +1,7 @@
 """An invented library for the preview, screenshots and `set-o-meter --demo`. Every artist, title and number is made up
 (the same demo tracks as the design mock-up)."""
 
-from .readers.base import Cue, Playlist, Track
+from .readers.base import Cue, Kind, Playlist, Track
 
 # artist, title, length in seconds, hot cues A–D (None: no cues; a None inside: that cue is missing)
 SET = [
@@ -84,3 +84,13 @@ class DemoReader:
 
     def close(self) -> None:
         pass
+
+
+class DemoKind(Kind):
+    """Never listed in Setup and never watched: `--demo`, the preview and the tests choose it directly."""
+
+    id, name, sub = "demo", "Demo library", "An invented library"
+    ready = True
+
+    def open(self, path: str | None) -> DemoReader:
+        return DemoReader()
