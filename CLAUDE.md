@@ -151,8 +151,18 @@ bar markers more than as fade points.
   `neworder.pref` (UTF-16 big-endian lines `[crate]Gigs%%Friday`); crates it doesn't list follow by name. Like
   Serato, the reader also lists the crates of every connected drive with a `_Serato_` folder (`drive_seratos`), under
   the drive's name and with ids `"<drive>\t<crate>"`; the library's own crates keep bare ids (user, 2026-12-04, both).
-  Not read: Ogg files, smart crates. **Untested:** newer Serato keeps its library in `_Serato_/Library/location.sqlite`
-  and is said to still export to `database V2` and the crate files; no real one was at hand to confirm.
+  Not read: Ogg files, smart crates. `tlen` is missing from most `database V2` records (77 % of a real one), so a
+  track without one is timed from its audio file's headers (`readers/audio_length.py`: WAV, AIFF, FLAC, MP4, MP3).
+- **Serato 4 and 5** (`readers/serato_db.py`) keep the library in `master.sqlite` (macOS `~/Library/Application
+  Support/Serato/Library/`, Windows `%LOCALAPPDATA%\Serato\Library\`) and ignore the `.crate` files, so `SeratoKind`
+  reads it whenever it exists (or is the chosen file), else the `_Serato_` folder. Crates are `container` rows under
+  the "Serato Library" space's root (type 1; 2 is a smart crate), tracks `container_asset` by `list_order`, details
+  `asset` (`length_ms`, `bpm` as a real). Ids match Serato 3's (crate path joined by `%%`, track path), so saved
+  lines survive the upgrade. `portable_id` has no drive: the computer's drive starts at `/` (or `C:\`), a connected
+  drive at the folder above the `_Serato_` in its `connection.database_uri`. A top-level container's `parent_id` is
+  NULL or 0. The schema's triggers and indexes use Serato's own SQL functions and collation; reading needs neither.
+  Checked on a database built from a real Serato 5.1 schema dump; **untested on a library Serato filled**. Unlike
+  Serato 3, a crate can hold tracks from several drives, so drives get no crates of their own here.
 - **Playlist order** (Settings, user 2026-12-04): Recently changed (the default), Name or "As in rekordbox". Readers fill
   `Playlist.order` (sidebar position: rekordbox walks folders by `Seq`, XML keeps document order) and
   `Playlist.changed`. rekordbox's date is the newest `updated_at` of the playlist row and its song rows (adding or

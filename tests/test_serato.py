@@ -3,6 +3,7 @@ ID3 in MP3, WAV and AIFF, a freeform atom in M4A, a Vorbis comment in FLAC."""
 
 import base64
 import struct
+import wave
 
 import pytest
 
@@ -162,6 +163,17 @@ def test_reads_tracks_with_database_details_and_cues_from_the_files(library):
     assert glass.length == 3723.25
     assert [(c.name, c.at) for c in nebelbank.cues] == [("Hot cue 1", 4), ("Hot cue 2", 36), ("Hot cue 4", 397)]
     assert (unknown.length, unknown.cues) == (0, ())  # no file, no database entry: a length note, not an error
+
+
+def test_a_track_without_tlen_is_timed_from_its_file(library, tmp_path):
+    with wave.open(str(tmp_path / "Music" / "dusk.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\x00" * 8000 * 2 * 3)
+    (tmp_path / "_Serato_" / "Subcrates" / "Dusk.crate").write_bytes(crate(["Music/dusk.wav"]))
+    [dusk] = SeratoKind().open(library).tracks("Dusk")
+    assert dusk.length == 3.0
 
 
 def order_file(names: list[str]) -> bytes:

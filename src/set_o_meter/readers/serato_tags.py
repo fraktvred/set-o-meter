@@ -96,11 +96,13 @@ def _read_id3_at(f, offset: int) -> bytes:
 
 def _chunks(f, big_endian: bool):
     """RIFF (WAV, little-endian sizes) or IFF (AIFF, big-endian) chunks after the 12-byte file header."""
-    f.seek(12)
+    at = 12
+    f.seek(at)
     while len(head := f.read(8)) == 8:
         size = struct.unpack(">I" if big_endian else "<I", head[4:])[0]
-        yield head[:4], f.tell()
-        f.seek(size + (size & 1), 1)  # chunks are padded to an even size
+        yield head[:4], at + 8
+        at += 8 + size + (size & 1)  # chunks are padded to an even size
+        f.seek(at)  # absolute: the caller may have read from the chunk meanwhile
 
 
 # --- MP4 -----------------------------------------------------------------------------------------------------------

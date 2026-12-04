@@ -16,7 +16,9 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
 
+from .audio_length import audio_length
 from .base import OS, Cue, Kind, LibraryMissing, LibraryUnreadable, Playlist, SetupRow, Track, home_short, user_folder
+from .serato_db import SeratoDbReader, master_db
 from .serato_tags import hot_cues
 
 CUE_NAMES = tuple(f"Hot cue {n}" for n in range(1, 9))
@@ -157,7 +159,7 @@ class SeratoReader:
         return Track(
             title=info.get("tsng") or relative.stem,
             artist=info.get("tart", ""),
-            length=_length(info.get("tlen", "")),
+            length=_length(info.get("tlen", "")) or audio_length(file),  # most records have no tlen
             bpm=float(bpm) if bpm.replace(".", "", 1).isdigit() else 0.0,
             cues=tuple(sorted((Cue(f"Hot cue {i + 1}", at) for i, at in hot_cues(file) if i < 8), key=lambda c: c.at)),
             id=path,
@@ -165,12 +167,20 @@ class SeratoReader:
 
 
 class SeratoKind(Kind):
-    """Serato's library is the _Serato_ folder; the user points to it by choosing its "database V2" file."""
+    """Serato 4 and 5 keep the library in master.sqlite (`serato_db`), which wins whenever it exists; Serato 3's is the
+    _Serato_ folder, which the user points to by choosing its "database V2" file."""
 
     id, name, sub = "serato", "Serato DJ", "Reads crates and the cues stored in your files"
     ready = True
     file_filter = "Serato library (*.*)"  # "database V2" has no extension for a filter to name
     cue_names = CUE_NAMES
+
+    def _master(self, path: str | None) -> Path | None:
+        """The Serato 4/5 library to read: the chosen file if it is one, else the default one if Serato made it."""
+        if path:
+            return Path(path) if Path(path).suffix == ".sqlite" else None
+        found = master_db()
+        return found if found and found.is_file() else None
 
     def _dir(self, path: str | None) -> Path | None:
         if path:
@@ -178,6 +188,9 @@ class SeratoKind(Kind):
         return None if OS == "linux" else user_folder("Music") / "_Serato_"
 
     def setup_row(self, path: str | None) -> SetupRow:
+        master = self._master(path)
+        if master and master.is_file():
+            return SetupRow("found", home_short(master.parent), True)
         serato = self._dir(path)
         if serato and (serato / DATABASE).is_file():
             return SetupRow("found", home_short(serato), True)
@@ -186,6 +199,8 @@ class SeratoKind(Kind):
         return SetupRow("not found", "Serato DJ isn't installed", False)
 
     def files(self, path: str | None) -> list[Path]:
+        if master := self._master(path):
+            return [master, master.with_name(master.name + "-wal")]
         # Crates added, and drives plugged in, after this was asked aren't watched; the check on the next window focus
         # still finds them.
         serato = self._dir(path)
@@ -194,7 +209,15 @@ class SeratoKind(Kind):
         folders = [serato, *(d for d in drive_seratos() if d != serato)]
         return [f for d in folders for f in (d / DATABASE, d / ORDER, *(d / "Subcrates").glob("*.crate"))]
 
-    def open(self, path: str | None) -> SeratoReader:
+    def open(self, path: str | None) -> SeratoReader | SeratoDbReader:
+        if master := self._master(path):
+            reader = SeratoDbReader(master)  # raises LibraryMissing / LibraryUnreadable itself
+            try:
+                reader.playlists()
+                return reader
+            except Exception as e:  # a schema this reader doesn't know
+                reader.close()
+                raise LibraryUnreadable(str(e)) from e
         serato = self._dir(path)
         if not serato or not (serato / DATABASE).is_file():
             raise LibraryMissing
@@ -206,4 +229,5 @@ class SeratoKind(Kind):
             raise LibraryUnreadable(str(e)) from e
 
     def source(self, path: str | None) -> str:
-        return DATABASE
+        master = self._master(path)
+        return master.name if master else DATABASE
