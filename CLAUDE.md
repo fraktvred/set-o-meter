@@ -43,7 +43,9 @@ names, small functions, comments that say why. Record every non-obvious decision
   Setup. `--demo`, the preview and the tests pass no path and never write the real file.
 - **Noticing changes** (`watch.py`): watchdog watches the library files' folders (rekordbox: `master.db` and
   `master.db-wal`, which rekordbox writes first; XML: the file) and calls back once writes have been quiet for 2 s.
-  The callback only means "look again": `Api.check` rereads and compares playlists and tracks with what is shown.
+  The callback only means "look again": `Api.check` rereads and compares the shown playlist's tracks with what is
+  shown; a change elsewhere only refreshes the picker's list quietly. "New cues on tracks …" names rows whose cues
+  changed (and rows added); other edits change the numbers without being named.
   A change with the window in front shows the stale bar (the user may be mid-drag); in the background nothing
   happens until focus. Every window focus calls `check`, and a change reloads by itself with the "Updated from …"
   note and the changed rows glowing (`read_playlist` returns `changed` and `added` rows against the previous read).

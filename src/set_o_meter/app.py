@@ -119,7 +119,8 @@ def occurrences(tracks: list[Track]) -> list[tuple[str, int]]:
 
 
 def compare(before: list[Track], after: list[Track]) -> tuple[list[int], list[int]]:
-    """Rows (indexes into `after`'s set rows) whose track changed since `before`, and rows that are new."""
+    """Rows (indexes into `after`'s set rows) whose cues changed since `before`, and rows that are new. Other edits
+    (length, BPM, title) still change the numbers but aren't named: the note says "new cues on tracks …"."""
     old = engine.split_entries(before).tracks
     new = engine.split_entries(after).tracks
     by_key = dict(zip(occurrences(old), old, strict=True))
@@ -127,7 +128,7 @@ def compare(before: list[Track], after: list[Track]) -> tuple[list[int], list[in
     for i, (key, t) in enumerate(zip(occurrences(new), new, strict=True)):
         if key not in by_key:
             added.append(i)
-        elif by_key[key] != t:
+        elif by_key[key].cues != t.cues:
             changed.append(i)
     return changed, added
 
@@ -210,11 +211,15 @@ class Api:
 
     # --- reading ------------------------------------------------------------------------------------------------------
 
+    def first_read(self) -> bool:
+        """Whether the chosen library was never read: the startup sequence plays only then. Opens nothing, so the page
+        can pick its loading screen at once (a first open can take longer than the plain screen's 500 ms delay)."""
+        return self._library_key() not in self._store.section("libraries")
+
     def open_library(self) -> dict:
         """Open the chosen library and list its playlists. Errors come back as a screen name, never raised."""
         started = time.monotonic()
         with self._lock:
-            first = self._library_key() not in self._store.section("libraries")
             try:
                 reader = self._open()
             except libraries.LibraryMissing:
@@ -232,7 +237,6 @@ class Api:
             "software": reader.software,
             "cueNames": list(reader.cue_names),
             "playlists": [_playlist(p) for p in playlists],
-            "firstRead": first,  # the startup sequence plays only then
             "lastPlaylist": last,
             "seconds": time.monotonic() - started,
         }
@@ -259,7 +263,7 @@ class Api:
                 return {"error": "dbChanged", "detail": str(e)}
             changed, added = compare(self._tracks, tracks) if playlist_id == self._playlist_id else ([], [])
             self._tracks, self._playlist_id = tracks, playlist_id
-            self._shown = (playlists, tracks)
+            self._shown = tracks
             mem = self._memory()
             mem["lastPlaylist"] = playlist_id
             cut, reset = self._saved_line(mem["lines"], playlist_id)
@@ -310,12 +314,13 @@ class Api:
 
     # --- noticing changes ---------------------------------------------------------------------------------------------
 
-    def check(self) -> bool:
-        """Whether the library now differs from what the window shows. The page asks on every focus; the watcher asks
-        after a write. A failed read counts as no change: the next reload shows the error."""
+    def check(self) -> dict:
+        """Whether the shown playlist's tracks changed (or it was deleted), and the playlist list as it is now, which
+        the page takes quietly: a change elsewhere in the library is not "this playlist changed". The page asks on every
+        focus; the watcher asks after a write. A failed read counts as no change: the next reload shows the error."""
         with self._lock:
             if self._playlist_id is None:
-                return False
+                return {"changed": False, "playlists": None}
             try:
                 reader = self._open()
                 try:
@@ -325,8 +330,8 @@ class Api:
                 finally:
                     self._closed(reader)
             except Exception:
-                return False
-            return (playlists, tracks) != self._shown
+                return {"changed": False, "playlists": None}
+            return {"changed": tracks != self._shown, "playlists": [_playlist(p) for p in playlists]}
 
     def _watch(self) -> None:
         key = self._library_key()
@@ -344,7 +349,7 @@ class Api:
         # shortcut: a real write in the same 3 s is missed too; the check on the next focus still catches it.
         if time.monotonic() - self._read_done < SETTLE + 1:
             return
-        if self.check() and self._window:
+        if self.check()["changed"] and self._window:
             self._window.evaluate_js("libraryChanged()")
 
     def view(self, cut: int | None) -> dict:

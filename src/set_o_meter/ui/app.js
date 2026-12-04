@@ -64,13 +64,11 @@ function setPickerLabel() {
 
 async function openLibrary() {
   closePicker();
+  const sequence = S.settings.startupSequence && !still.matches && await api().first_read();
   show('loading'); setStatus('#8a6cff', 'reading');
-  let boot = startLoading(false);
+  const boot = startLoading(sequence);
   const lib = await api().open_library();
   if (lib.error) { stopLoading(); return showMsg(lib.error, lib.detail); }
-  // Opening takes well under the 500 ms before plain loading shows, so the sequence can still start cleanly here.
-  const sequence = lib.firstRead && S.settings.startupSequence && !still.matches;
-  if (sequence) boot = startLoading(true);
   S.software = lib.software; S.cueNames = lib.cueNames; S.playlists = lib.playlists;
   boot.lines = [['library', lib.software]];
   if (!currentPlaylist()) S.pid = (S.playlists.find(p => p.id === lib.lastPlaylist) || S.playlists[0] || {}).id ?? null;
@@ -244,7 +242,8 @@ function renderSet() {
     const d = v.total - S.prevTotal, delta = $('delta');
     delta.textContent = (d > 0 ? '+' : '−') + fmt(Math.abs(d));
     delta.style.color = d > 0 ? '#8a6cff' : '#9a948e'; delta.style.opacity = '';
-    replay(delta, 'd', changed('total', Math.round(v.total)));
+    S.deltaFlip = S.deltaFlip === '1' ? '2' : '1'; // not changed(): that skips the first change, leaving it unfaded
+    replay(delta, 'd', S.deltaFlip);
   }
   S.prevTotal = v.total;
   $('subtitle').textContent = cut === v.count ? 'All ' + cut + ' tracks, fades overlapped' : cut + ' of ' + v.count + ' tracks, fades overlapped';
@@ -493,7 +492,9 @@ window.libraryChanged = () => {
 };
 async function onFocus() {
   if (S.setup || S.boot || S.dragging || !S.pid || ($('set').hidden && $('empty').hidden)) return;
-  if (await api().check()) switchPlaylist(S.pid, true);
+  const found = await api().check();
+  if (found.playlists) { S.playlists = found.playlists; if (S.picker.open) renderPicker(); }
+  if (found.changed && !S.dragging && !S.setup) switchPlaylist(S.pid, true); // a drag may have started while it read
 }
 
 // --- Setup and Settings ------------------------------------------------------------------------------------------------

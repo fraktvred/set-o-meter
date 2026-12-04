@@ -61,9 +61,10 @@ class FakeLibrary:
 
     def __init__(self, titles):
         self.titles = titles
+        self.other = 5  # tracks in a second playlist the window doesn't show
 
     def playlists(self):
-        return [Playlist("p", ("Sets", "Invented"), len(self.titles))]
+        return [Playlist("p", ("Sets", "Invented"), len(self.titles)), Playlist("q", ("Crates",), self.other)]
 
     def tracks(self, playlist_id):
         cue = (Cue("Hot cue A", 1.0, False),)
@@ -96,7 +97,9 @@ def test_settings_survive_a_restart_and_a_broken_file_starts_over(tmp_path):
 
 def test_the_line_follows_its_track_and_resets_when_it_is_removed(monkeypatch, tmp_path):
     api, lib = fake(monkeypatch, tmp_path, ["a", "b", "c", "d"])
-    assert api.open_library()["firstRead"] is True
+    assert api.first_read() is True
+    api.open_library()
+    assert api.first_read() is False
     api.read_playlist("p")
     api.set_line(2)  # after "b"
     lib.titles = ["c", "a", "d", "b"]
@@ -113,12 +116,15 @@ def test_a_reload_names_the_changed_and_added_rows(monkeypatch, tmp_path):
     api, lib = fake(monkeypatch, tmp_path, ["a", "b", "c"])
     api.open_library()
     api.read_playlist("p")
-    assert api.check() is False
+    assert api.check()["changed"] is False
+    lib.other = 6  # another playlist changed: the list updates, this playlist didn't change
+    found = api.check()
+    assert (found["changed"], found["playlists"][1]["count"]) == (False, 6)
     lib.titles = ["a", "b*", "c", "x"]
-    assert api.check() is True
+    assert api.check()["changed"] is True
     view = api.read_playlist("p")
     assert (view["changed"], view["added"]) == ([1], [3])
-    assert api.check() is False
+    assert api.check()["changed"] is False
 
 
 def test_unknown_settings_are_refused():
