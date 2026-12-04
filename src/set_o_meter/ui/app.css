@@ -8,7 +8,10 @@
 html,body{margin:0;height:100%;background:#14181f}
 body{display:flex;flex-direction:column;color:#f8f5f2;font-family:Inter,sans-serif;font-size:12px;overflow:hidden;user-select:none;-webkit-user-select:none}
 [hidden]{display:none!important}
-button{font:inherit;color:inherit;cursor:default}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default}
+select,.mi[data-i]{cursor:pointer}
+button.line{cursor:grab}button.line.dragging{cursor:grabbing} /* the set-end line is dragged, not clicked */
 input,select{font:inherit}
 :focus-visible{outline:1px solid #8a6cff;outline-offset:1px}
 .btn{height:22px;padding:0 10px;background:#1b1f27;border:0;color:#c9c4be;font-size:12px;display:inline-flex;align-items:center;gap:6px}
@@ -111,8 +114,8 @@ select.btn{appearance:none;-webkit-appearance:none;width:150px;justify-content:s
 .row.out{color:#85807a}
 .row.hov{background:rgba(138,108,255,.18)}
 .row.gap{margin-top:22px}
-.line{position:absolute;left:0;right:0;display:flex;align-items:center;gap:6px;height:22px;touch-action:none;padding:0 7px;border:0;font-size:11px;color:#8a6cff;cursor:grab;background:transparent}
-.line.dragging{cursor:grabbing;background:rgba(138,108,255,.18)}
+.line{position:absolute;left:0;right:0;display:flex;align-items:center;gap:6px;height:22px;touch-action:none;padding:0 7px;border:0;font-size:11px;color:#8a6cff;background:transparent}
+.line.dragging{background:rgba(138,108,255,.18)}
 .line .rule{flex:1;height:2px;background:#8a6cff}
 .jump{position:absolute;left:1px;right:11px;height:22px;display:flex;align-items:center;gap:6px;padding:0 7px;border:0;background:#1b1f27;color:#8a6cff;font-size:11px}
 .jump.up{top:1px;border-bottom:1px solid rgba(248,245,242,.28)}
