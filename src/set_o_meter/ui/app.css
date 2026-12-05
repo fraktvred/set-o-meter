@@ -28,6 +28,7 @@ input,select{font:inherit}
 .strip .right{display:inline-flex;align-items:center;gap:6px;letter-spacing:0;text-transform:none;font-weight:400}
 .strip .link{background:none;border:0;padding:0;color:#9a948e;font-size:11px;margin-right:10px}
 .strip .link:hover{color:#f8f5f2}
+.strip .pin{margin:0 0 0 6px;display:inline-flex}.strip .pin[aria-pressed=true]{color:#8a6cff}
 .lamp{width:6px;height:6px;border-radius:50%;background:#f8f5f2}
 .m{font-family:'Geist Mono',monospace}
 .h{font-size:11.5px;font-weight:500;color:#c9c4be}

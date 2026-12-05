@@ -212,6 +212,13 @@ async function useXml() {
 // --- the set ---------------------------------------------------------------------------------------------------------
 
 async function saveSettings(changes) { S.settings = await api().save_settings(changes); }
+// The top bar's pin and Settings' "Always on top" switch are one setting.
+function renderPin() { $('pin').setAttribute('aria-pressed', String(!!S.settings.onTop)); }
+async function toggleOnTop() {
+  await saveSettings({ onTop: !S.settings.onTop });
+  renderPin();
+  if (S.setup) { S.setup.changed.add('onTop'); renderSetup(); }
+}
 
 async function requestView(cut) {
   const seq = ++S.seq, view = await api().view(cut);
@@ -608,6 +615,7 @@ function renderSetup() {
     : s.playlistSort === 'library' ? 'The order of your sidebar in ' + libShort() + '.' : 'By folder, then name.';
   $('anim').setAttribute('aria-checked', String(!!s.startupSequence)); $('animLabel').textContent = s.startupSequence ? 'On' : 'Off';
   $('onTop').setAttribute('aria-checked', String(!!s.onTop)); $('onTopLabel').textContent = s.onTop ? 'On' : 'Off';
+  renderPin();
 
   $('back').hidden = settings; $('rerun').hidden = !settings;
   $('back').disabled = step === 'library';
@@ -666,7 +674,7 @@ function wire() {
   $('lookAgain').onclick = async () => { S.libs = await api().libraries(); renderSetup(); };
   $('changeLib').onclick = changeLibraryPath;
   $('anim').onclick = () => change({ startupSequence: !S.settings.startupSequence });
-  $('onTop').onclick = () => change({ onTop: !S.settings.onTop });
+  $('onTop').onclick = $('pin').onclick = toggleOnTop;
   $('tempoValue').onchange = e => commitNumber(e.target.dataset.key, e.target);
   $('fallback').onchange = e => commitNumber('fallbackFade', e.target);
 
@@ -753,6 +761,7 @@ async function init() {
   wire();
   const st = await api().start();
   S.os = st.os; S.settings = st.settings; S.libs = st.libraries;
+  renderPin();
   for (const el of document.querySelectorAll('.mod')) el.textContent = mod() + el.textContent;
   if (S.settings.setupDone && S.settings.library) await openLibrary(); else await openSetup('setup');
   const force = new URLSearchParams(location.search).get('force');
