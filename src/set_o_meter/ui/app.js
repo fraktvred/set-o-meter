@@ -515,14 +515,16 @@ function showUpdated(view) {
 // The watcher found a write that changed what this window shows. With the window in front the user may be mid-drag,
 // so it only offers a reload. In the background no drag can be under way, so it reloads by itself, as focus would:
 // a window kept on top over the DJ software follows its edits live (user, 2026-12-05).
+// Python's check already found the change, so the background reload skips onFocus's second check.
 window.libraryChanged = () => {
-  if (!document.hasFocus()) return onFocus();
+  if (!document.hasFocus()) { if (canReload()) switchPlaylist(S.pid, true); return; }
   if ($('set').hidden || S.dragging) return;
   $('stale').hidden = false; document.querySelector('#stale .libShort').textContent = libShort();
   setStatus('#ff9e66', 'changed'); $('total').style.color = '#9a948e';
 };
+const canReload = () => !(S.setup || S.boot || S.dragging || !S.pid || ($('set').hidden && $('empty').hidden));
 async function onFocus() {
-  if (S.setup || S.boot || S.dragging || !S.pid || ($('set').hidden && $('empty').hidden)) return;
+  if (!canReload()) return;
   const found = await api().check();
   if (found.playlists) { S.playlists = found.playlists; if (S.picker.open) renderPicker(); }
   if (found.changed && !S.dragging && !S.setup) switchPlaylist(S.pid, true); // a drag may have started while it read

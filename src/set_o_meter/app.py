@@ -393,7 +393,7 @@ class Api:
 
     def _library_written(self) -> None:
         # Opening master.db makes SQLite create and remove its -wal file: events that end with our own read are ours.
-        # shortcut: a real write in the same 3 s is missed too; the check on the next focus still catches it.
+        # shortcut: a real write in the same SETTLE + 1 s is missed too, until the next write or focus.
         if time.monotonic() - self._read_done < SETTLE + 1:
             return
         if self.check()["changed"] and self._window:

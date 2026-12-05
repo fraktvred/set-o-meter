@@ -42,10 +42,11 @@ names, small functions, comments that say why. Record every non-obvious decision
   only when it differs from the ----- default. `setupDone` is set by Setup's last step; until then every launch opens
   Setup. `--demo`, the preview and the tests pass no path and never write the real file.
 - **Noticing changes** (`watch.py`): watchdog watches the library files' folders (rekordbox: `master.db` and
-  `master.db-wal`, which rekordbox writes first; XML: the file) and calls back once writes have been quiet for 2 s.
+  `master.db-wal`, which rekordbox writes first; XML: the file) and calls back once writes have been quiet for 0.5 s
+  (`SETTLE`, cut from 2 s on 2026-12-05 so a window kept on top follows edits in about a second).
   macOS sends **no event** for writes into a file kept open, and that is how SQLite writes its `-wal`: rekordbox 7
   wrote it on every edit with no event (2026-12-05), so the watcher also compares each file's size and modified time
-  every second (`PEEK`). Our own reads leave both unchanged (checked with rekordbox open).
+  every 0.25 s (`PEEK`). Our own reads leave both unchanged (checked with rekordbox open).
   The callback only means "look again": `Api.check` rereads and compares the shown playlist's tracks with what is
   shown; a change elsewhere only refreshes the picker's list quietly. "New cues on tracks …" names rows whose cues
   changed (and rows added); other edits change the numbers without being named.
@@ -54,8 +55,8 @@ names, small functions, comments that say why. Record every non-obvious decision
   window focus calls `check`, and a change reloads by itself with the "Updated from …"
   note and the changed rows glowing (`read_playlist` returns `changed` and `added` rows against the previous read).
 - Our own reads cause no events on `master.db` when rekordbox is closed (checked on a real library). Events that end
-  within 3 s of our own read are ignored anyway, so a read can't trigger itself in a loop; a real write in that window
-  is caught on the next focus. **Untested:** events with rekordbox running, and the polling observer for libraries on
+  within `SETTLE` + 1 s of our own read are ignored anyway, so a read can't trigger itself in a loop; a real write in
+  that window is caught on the next write or focus. **Untested:** events with rekordbox running, and the polling observer for libraries on
   `/Volumes/`, network or USB drives (FSEvents/inotify don't see those; it polls every 30 s, guessed from the path).
 - macOS replays a folder's recent events when watching starts, so a watcher can fire once right after it starts;
   `check` turns that into nothing.

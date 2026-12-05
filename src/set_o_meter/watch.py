@@ -1,4 +1,4 @@
-"""Tells Set-o-meter when the library files change, after they have been quiet for 2 s (rekordbox writes often).
+"""Tells Set-o-meter when the library files change, once they have been quiet for SETTLE (rekordbox writes in bursts).
 
 The callback only means "look again": the app compares what it reads with what it shows before it says anything.
 """
@@ -13,11 +13,14 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 from watchdog.observers.polling import PollingObserver
 
-SETTLE = 2.0  # seconds without a write before a change counts
+# Seconds without a write before a change counts. rekordbox 7 finished each edit's writes within a second (2026-12-05),
+# and a read mid-burst is harmless: SQLite gives a reader the last committed state, a half-written XML fails to parse
+# (`Api.check` counts that as no change) and the burst's next write starts another wait.
+SETTLE = 0.5
 POLL = 30.0  # seconds between looks on network and USB drives, where file events don't arrive
 # macOS sends no event for writes into a file kept open: rekordbox 7 wrote its master.db-wal on every edit with no
 # event (checked 2026-12-05). So each watched file's size and modified time are also compared this often.
-PEEK = 1.0
+PEEK = 0.25
 WRITES = {"modified", "created", "moved", "deleted"}  # not opened / closed: reading a file isn't a change
 
 
