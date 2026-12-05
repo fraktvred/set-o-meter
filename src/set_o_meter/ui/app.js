@@ -48,7 +48,8 @@ function show(screen) {
   for (const id of ['loading', 'msg', 'set', 'empty']) $(id).hidden = id !== screen;
   $('openSettings').hidden = screen === 'setup' || screen === 'loading';
   showResetSize(); // after openSettings: it follows its visibility
-  $('lamp').hidden = $('status').hidden = screen === 'setup';
+  // Setup and Settings put their close button at the strip's end, and Settings has its own Always on top switch
+  $('lamp').hidden = $('status').hidden = $('pin').hidden = screen === 'setup';
   if (screen !== 'set') $('stale').hidden = true;
   if (screen !== 'setup') { $('stripTitle').textContent = 'Set-o-meter'; $('closeSettings').hidden = $('stepLabel').hidden = true; }
   pickerDim(screen === 'loading' || screen === 'msg');
