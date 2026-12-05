@@ -46,8 +46,9 @@ names, small functions, comments that say why. Record every non-obvious decision
   The callback only means "look again": `Api.check` rereads and compares the shown playlist's tracks with what is
   shown; a change elsewhere only refreshes the picker's list quietly. "New cues on tracks …" names rows whose cues
   changed (and rows added); other edits change the numbers without being named.
-  A change with the window in front shows the stale bar (the user may be mid-drag); in the background nothing
-  happens until focus. Every window focus calls `check`, and a change reloads by itself with the "Updated from …"
+  A change with the window in front shows the stale bar (the user may be mid-drag); in the background it reloads by
+  itself, as on focus, so a window kept on top over the DJ software follows its edits live (user, 2026-12-05). Every
+  window focus calls `check`, and a change reloads by itself with the "Updated from …"
   note and the changed rows glowing (`read_playlist` returns `changed` and `added` rows against the previous read).
 - Our own reads cause no events on `master.db` when rekordbox is closed (checked on a real library). Events that end
   within 3 s of our own read are ignored anyway, so a read can't trigger itself in a loop; a real write in that window
@@ -177,7 +178,7 @@ bar markers more than as fade points.
 
 - **What persists:** app-wide the library, cue mode and mapping, tempo, target length, Numbered, the startup-sequence
   switch and Always on top (pywebview's `window.on_top`, set live from `save_settings`); per playlist the set-end line (it remembers the track it follows, not a position).
-- **Auto-reload:** watch the library files and reload when the window gets focus.
+- **Auto-reload:** watch the library files; reload on a write while the window is in the background, and on focus.
 - **Startup sequence:** a fixed 1.2 s, only the first time a library is read; any key skips it. A real read takes about
   0.3 s, so the plain progress screen shows only when a read really is slow.
 - **Big number:** changes instantly, with "+5:34" / "−10:46" fading beside it. No rolling digits.
