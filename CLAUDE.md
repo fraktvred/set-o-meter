@@ -175,8 +175,8 @@ bar markers more than as fade points.
 
 ## Decisions
 
-- **What persists:** app-wide the library, cue mode and mapping, tempo, target length, Numbered and the startup-sequence
-  switch; per playlist the set-end line (it remembers the track it follows, not a position).
+- **What persists:** app-wide the library, cue mode and mapping, tempo, target length, Numbered, the startup-sequence
+  switch and Always on top (pywebview's `window.on_top`, set live from `save_settings`); per playlist the set-end line (it remembers the track it follows, not a position).
 - **Auto-reload:** watch the library files and reload when the window gets focus.
 - **Startup sequence:** a fixed 1.2 s, only the first time a library is read; any key skips it. A real read takes about
   0.3 s, so the plain progress screen shows only when a read really is slow.

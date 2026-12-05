@@ -558,7 +558,7 @@ function renderSetup() {
   const sec = (id, visible) => { const el = $(id); el.hidden = !visible; el.style.cssText = settings ? 'gap:6px;padding-bottom:12px;border-bottom:1px solid rgba(248,245,242,.06)' : 'gap:6px'; };
   sec('libSec', settings || step === 'library'); sec('cueSec', settings || step === 'cues');
   sec('tempoSec', settings || step === 'tempo'); sec('fallbackSec', settings || step === 'tempo');
-  $('animSec').hidden = !settings; sec('sortSec', settings);
+  $('animSec').hidden = !settings; $('onTopSec').hidden = !settings;sec('sortSec', settings);
   $('libHead').hidden = !settings; $('cueHead').hidden = !settings; $('tempoHead').hidden = !settings;
   $('modeSeg').hidden = !settings; $('modes').hidden = settings;
 
@@ -607,6 +607,7 @@ function renderSetup() {
     ? 'Newest first, by when tracks were last added or moved. rekordbox XML and Traktor keep no dates, so they fall back to Name.'
     : s.playlistSort === 'library' ? 'The order of your sidebar in ' + libShort() + '.' : 'By folder, then name.';
   $('anim').setAttribute('aria-checked', String(!!s.startupSequence)); $('animLabel').textContent = s.startupSequence ? 'On' : 'Off';
+  $('onTop').setAttribute('aria-checked', String(!!s.onTop)); $('onTopLabel').textContent = s.onTop ? 'On' : 'Off';
 
   $('back').hidden = settings; $('rerun').hidden = !settings;
   $('back').disabled = step === 'library';
@@ -650,7 +651,7 @@ async function setupNext() {
   if (!S.settings.setupDone) await saveSettings({ setupDone: true });
   if (ch.has('library') || !S.readLibrary || $('set').hidden && $('empty').hidden) return openLibrary();
   show('set'); setStatus('#f8f5f2', S.software);
-  if ([...ch].some(k => k !== 'startupSequence' && k !== 'playlistSort')) switchPlaylist(S.pid);
+  if ([...ch].some(k => !['startupSequence', 'playlistSort', 'onTop'].includes(k))) switchPlaylist(S.pid);
 }
 
 // --- wiring ------------------------------------------------------------------------------------------------------------
@@ -665,6 +666,7 @@ function wire() {
   $('lookAgain').onclick = async () => { S.libs = await api().libraries(); renderSetup(); };
   $('changeLib').onclick = changeLibraryPath;
   $('anim').onclick = () => change({ startupSequence: !S.settings.startupSequence });
+  $('onTop').onclick = () => change({ onTop: !S.settings.onTop });
   $('tempoValue').onchange = e => commitNumber(e.target.dataset.key, e.target);
   $('fallback').onchange = e => commitNumber('fallbackFade', e.target);
 

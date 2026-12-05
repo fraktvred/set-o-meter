@@ -40,6 +40,7 @@ DEFAULTS = {
     "target": 60,
     "numbered": False,
     "startupSequence": True,
+    "onTop": False,  # the window floats above other apps, e.g. above rekordbox while building the set
     "playlistSort": "recent",  # the picker's order: name, recent (track list last changed) or library (sidebar order)
     "setupDone": False,  # set when Setup's last step reads the library; until then every launch opens Setup
 }
@@ -205,6 +206,8 @@ class Api:
         if unknown:
             raise ValueError(f"unknown settings: {sorted(unknown)}")
         self._settings.update(changes)
+        if "onTop" in changes and self._window:  # the preview has no window
+            self._window.on_top = bool(changes["onTop"])
         self._fit_cue_map()
         self._store.data["settings"] = dict(self._settings)
         self._store.save()
@@ -495,6 +498,7 @@ def main() -> None:
         width=POCKET[0],
         height=POCKET[1],
         min_size=(400, 560),
+        on_top=api._settings["onTop"],
         background_color="#14181f",
     )
     webview.start(debug=args.debug)
