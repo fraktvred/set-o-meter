@@ -43,6 +43,9 @@ names, small functions, comments that say why. Record every non-obvious decision
   Setup. `--demo`, the preview and the tests pass no path and never write the real file.
 - **Noticing changes** (`watch.py`): watchdog watches the library files' folders (rekordbox: `master.db` and
   `master.db-wal`, which rekordbox writes first; XML: the file) and calls back once writes have been quiet for 2 s.
+  macOS sends **no event** for writes into a file kept open, and that is how SQLite writes its `-wal`: rekordbox 7
+  wrote it on every edit with no event (2026-12-05), so the watcher also compares each file's size and modified time
+  every second (`PEEK`). Our own reads leave both unchanged (checked with rekordbox open).
   The callback only means "look again": `Api.check` rereads and compares the shown playlist's tracks with what is
   shown; a change elsewhere only refreshes the picker's list quietly. "New cues on tracks …" names rows whose cues
   changed (and rows added); other edits change the numbers without being named.

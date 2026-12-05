@@ -15,6 +15,9 @@ from watchdog.observers.polling import PollingObserver
 
 SETTLE = 2.0  # seconds without a write before a change counts
 POLL = 30.0  # seconds between looks on network and USB drives, where file events don't arrive
+# macOS sends no event for writes into a file kept open: rekordbox 7 wrote its master.db-wal on every edit with no
+# event (checked 2026-12-05). So each watched file's size and modified time are also compared this often.
+PEEK = 1.0
 WRITES = {"modified", "created", "moved", "deleted"}  # not opened / closed: reading a file isn't a change
 
 
@@ -31,9 +34,13 @@ def on_external_drive(path: Path) -> bool:
 
 class Watcher:
     def __init__(self, files: list[Path], on_change: Callable[[], None]):
+        self._files = files
         self._names = {f.name for f in files}
         self._on_change = on_change
         self._timer: threading.Timer | None = None
+        self._timer_lock = threading.Lock()  # events and the peek thread both restart the timer
+        self._stopped = threading.Event()
+        threading.Thread(target=self._peek, daemon=True).start()
         self._observer = PollingObserver(timeout=POLL) if any(map(on_external_drive, files)) else Observer()
         self._observer.daemon = True
         for folder in {f.parent for f in files if f.parent.is_dir()}:
@@ -46,15 +53,42 @@ class Watcher:
         paths = [event.src_path, getattr(event, "dest_path", "")]
         if not any(os.path.basename(os.fsdecode(p)) in self._names for p in paths if p):
             return
-        if self._timer:
-            self._timer.cancel()
-        self._timer = threading.Timer(SETTLE, self._on_change)
-        self._timer.daemon = True
-        self._timer.start()
+        self._written()
+
+    def _stamps(self) -> list[tuple[int, int] | None]:
+        stamps = []
+        for f in self._files:
+            try:
+                s = f.stat()
+                stamps.append((s.st_mtime_ns, s.st_size))
+            except OSError:  # not there (yet), or a drive that went away
+                stamps.append(None)
+        return stamps
+
+    def _peek(self) -> None:
+        last = self._stamps()
+        while not self._stopped.wait(PEEK):
+            now = self._stamps()
+            if now != last:
+                last = now
+                self._written()
+
+    def _written(self) -> None:
+        """A write: (re)start the wait for quiet."""
+        with self._timer_lock:
+            if self._stopped.is_set():
+                return
+            if self._timer:
+                self._timer.cancel()
+            self._timer = threading.Timer(SETTLE, self._on_change)
+            self._timer.daemon = True
+            self._timer.start()
 
     def stop(self) -> None:
-        if self._timer:
-            self._timer.cancel()
+        with self._timer_lock:
+            self._stopped.set()
+            if self._timer:
+                self._timer.cancel()
         self._observer.stop()
 
 
