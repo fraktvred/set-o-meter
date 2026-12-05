@@ -7,7 +7,9 @@ description: How Set-o-meter releases are built and cut (the build workflow, PyI
 
 `.github/workflows/build.yml` builds on a pushed `v*` tag and makes a GitHub Release with generated notes under an
 install text; a manual run (Actions tab) builds artifacts only. Only when the user asks for a release. To release: bump
-`version` in `pyproject.toml`, run `uv lock` (the lock records the project's version and CI syncs `--locked`), run the
+`version` in `pyproject.toml`, run `uv lock` (the lock records the project's version and CI syncs `--locked`), add a
+`## <version> (<date>)` section to `CHANGELOG.md` (a tag build fails without one; the release job puts it above the
+install text, and GitHub shows its line breaks as written, so one line per entry, in plain words for DJs), run the
 checks, commit. The user pushes and tags `v<version>`; agents never push, tag or release. The tag must match the
 version or the build stops.
 

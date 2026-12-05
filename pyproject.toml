@@ -1,6 +1,6 @@
 [project]
 name = "set-o-meter"
-version = "1.0.0"
+version = "1.1.0"
 description = "Shows how long a DJ playlist plays as a mixed set"
 readme = "README.md"
 license = "MIT"

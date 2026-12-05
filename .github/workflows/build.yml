@@ -43,6 +43,10 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match pyproject.toml version $version; bump it first"
             exit 1
           fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] && ! grep -q "^## $version\( \|$\)" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $version; its text becomes the release notes"
+            exit 1
+          fi
       # PyInstaller copies the Qt libraries PySide6 links against from the system, so they must be on the runner;
       # `file` is for appimagetool
       - name: Linux libraries
@@ -162,14 +166,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      # before the download: checkout cleans the folder it checks out into
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: release
           merge-multiple: true
-      # The install text goes above the generated notes (gh appends them to --notes): the release page is where most
-      # people land, and the DMG is not notarised, so it says how to open it.
+      # The notes: this version's CHANGELOG.md section, then the install text, then the generated notes (gh appends
+      # them to --notes). The release page is where most people land, and the DMG is not notarised, so it says how to
+      # open it.
       - run: |
-          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --generate-notes --notes "$(cat <<'EOF'
+          changes=$(awk -v v="## ${GITHUB_REF_NAME#v}" 'index($0, v) == 1 && (length($0) == length(v) || substr($0, length(v) + 1, 1) == " ") { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md)
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --generate-notes --notes "$changes
+
+          $(cat <<'EOF'
           **macOS (Apple Silicon):** download the `.dmg` and drag Set-o-meter to Applications. The app is not notarised, so the first open asks once: allow it under System Settings › Privacy & Security › Open Anyway. Or install from the terminal, with no question asked:
 
           ```
