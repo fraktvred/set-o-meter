@@ -37,13 +37,15 @@ def on_external_drive(path: Path) -> bool:
 
 class Watcher:
     def __init__(self, files: list[Path], on_change: Callable[[], None]):
-        self._files = files
+        # A stat on a network or USB drive is a round trip to it; those files are left to the PollingObserver below.
+        self._files = [f for f in files if not on_external_drive(f)]
         self._names = {f.name for f in files}
         self._on_change = on_change
         self._timer: threading.Timer | None = None
         self._timer_lock = threading.Lock()  # events and the peek thread both restart the timer
         self._stopped = threading.Event()
-        threading.Thread(target=self._peek, daemon=True).start()
+        if self._files:
+            threading.Thread(target=self._peek, daemon=True).start()
         self._observer = PollingObserver(timeout=POLL) if any(map(on_external_drive, files)) else Observer()
         self._observer.daemon = True
         for folder in {f.parent for f in files if f.parent.is_dir()}:

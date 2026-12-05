@@ -46,7 +46,8 @@ names, small functions, comments that say why. Record every non-obvious decision
   (`SETTLE`, cut from 2 s on 2026-12-05 so a window kept on top follows edits in about a second).
   macOS sends **no event** for writes into a file kept open, and that is how SQLite writes its `-wal`: rekordbox 7
   wrote it on every edit with no event (2026-12-05), so the watcher also compares each file's size and modified time
-  every 0.25 s (`PEEK`). Our own reads leave both unchanged (checked with rekordbox open).
+  every 0.25 s (`PEEK`), on the computer's own drive only: on a network or USB drive each look is a round trip, and
+  the polling observer already looks there every 30 s. Our own reads leave both unchanged (checked with rekordbox open).
   The callback only means "look again": `Api.check` rereads and compares the shown playlist's tracks with what is
   shown; a change elsewhere only refreshes the picker's list quietly. "New cues on tracks …" names rows whose cues
   changed (and rows added); other edits change the numbers without being named.
