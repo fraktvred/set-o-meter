@@ -18,6 +18,7 @@ path = "src/lib.rs"
 caseless = "0.2"
 # The home folder; on Windows also the Known Folders, which follow a Music or Documents folder moved into OneDrive.
 dirs = "6"
+roxmltree = "0.21"
 serde = "1"
 # preserve_order: the state file and the page's answers keep their keys in the order Python's dicts gave them.
 serde_json = { version = "1", features = ["preserve_order"] }
