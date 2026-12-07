@@ -41,7 +41,8 @@ class Recorder:
 
     def __call__(self, method: str, *args):
         answer = getattr(self.api, method)(*args)
-        step = {"method": method, "args": list(args), "answer": trim(method, answer)}
+        # Copied now: save_settings and start answer the live settings dict, which later calls change.
+        step = {"method": method, "args": list(args), "answer": json.loads(json.dumps(trim(method, answer)))}
         if method == "copy_tracklist":
             step["copied"] = self.copied.pop()
         self.steps.append(step)
