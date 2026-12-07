@@ -7,5 +7,6 @@ pub mod mixxx;
 pub mod rekordbox;
 pub mod rekordbox_xml;
 pub mod serato;
+pub mod serato_db;
 pub mod serato_tags;
 pub mod traktor;

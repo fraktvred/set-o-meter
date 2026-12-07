@@ -20,6 +20,7 @@ use super::base::{
     home_short, sort_by_path, user_folder, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow,
     Track, OS,
 };
+use super::serato_db::{master_db, SeratoDbReader};
 use super::serato_tags::hot_cues;
 use crate::engine::py_strip;
 
@@ -321,12 +322,6 @@ impl SeratoReader {
         };
         let bpm = field("tbpm");
         let digits = bpm.replacen('.', "", 1);
-        let mut cues: Vec<Cue> = hot_cues(&file)
-            .into_iter()
-            .filter(|&(i, _)| i < 8)
-            .map(|(i, at)| Cue::new(format!("Hot cue {}", i + 1), at, false))
-            .collect();
-        cues.sort_by(|a, b| a.at.total_cmp(&b.at));
         let tagged = length(field("tlen"));
         Track {
             title: match field("tsng") {
@@ -340,10 +335,21 @@ impl SeratoReader {
             } else {
                 0.0
             },
-            cues,
+            cues: file_cues(&file),
             id: path.to_string(),
         }
     }
+}
+
+/// The eight hot cues an audio file's tags hold, sorted by time. Serato 4/5's reader uses it too.
+pub(crate) fn file_cues(file: &Path) -> Vec<Cue> {
+    let mut cues: Vec<Cue> = hot_cues(file)
+        .into_iter()
+        .filter(|&(i, _)| i < 8)
+        .map(|(i, at)| Cue::new(format!("Hot cue {}", i + 1), at, false))
+        .collect();
+    cues.sort_by(|a, b| a.at.total_cmp(&b.at));
+    cues
 }
 
 impl Reader for SeratoReader {
@@ -400,10 +406,19 @@ impl Reader for SeratoReader {
     }
 }
 
-/// Serato 3's library is the _Serato_ folder, which the user points to by choosing its "database V2" file.
+/// Serato 4 and 5 keep the library in master.sqlite (`serato_db`), which wins whenever it exists; Serato 3's is the
+/// _Serato_ folder, which the user points to by choosing its "database V2" file.
 pub struct SeratoKind;
 
 impl SeratoKind {
+    /// The Serato 4/5 library to read: the chosen file if it is one, else the default one if Serato made it.
+    fn master(path: Option<&str>) -> Option<PathBuf> {
+        match path {
+            Some(p) if !p.is_empty() => Some(PathBuf::from(p)).filter(|p| p.extension().is_some_and(|e| e == "sqlite")),
+            _ => master_db().filter(|m| m.is_file()),
+        }
+    }
+
     fn dir(path: Option<&str>) -> Option<PathBuf> {
         match path {
             // Python's Path("database V2").parent is ".", not ""
@@ -446,6 +461,9 @@ impl Kind for SeratoKind {
             path,
             found,
         };
+        if let Some(master) = Self::master(path).filter(|m| m.is_file()) {
+            return row("found", home_short(master.parent().unwrap_or(&master)), true);
+        }
         match Self::dir(path) {
             Some(serato) if serato.join(DATABASE).is_file() => row("found", home_short(&serato), true),
             _ if OS == "linux" => row("not on Linux", "Choose _Serato_/database V2 on a drive".into(), false),
@@ -453,6 +471,13 @@ impl Kind for SeratoKind {
         }
     }
     fn files(&self, path: Option<&str>) -> Vec<PathBuf> {
+        if let Some(master) = Self::master(path) {
+            let wal = master.with_file_name(format!(
+                "{}-wal",
+                master.file_name().unwrap_or_default().to_string_lossy()
+            ));
+            return vec![master, wal];
+        }
         // Crates added, and drives plugged in, after this was asked aren't watched; the check on the next window focus
         // still finds them.
         let Some(serato) = Self::dir(path) else {
@@ -468,17 +493,25 @@ impl Kind for SeratoKind {
         found
     }
     fn open(&self, path: Option<&str>) -> Result<Box<dyn Reader>, OpenError> {
+        // A damaged database or crate, or a schema the reader doesn't know, fails here, not on the first playlist.
+        let unreadable = |e: &dyn std::fmt::Display| OpenError::Unreadable(e.to_string());
+        if let Some(master) = Self::master(path) {
+            let mut reader = SeratoDbReader::open(&master)?;
+            reader.playlists().map_err(|e| unreadable(&e))?;
+            return Ok(Box::new(reader));
+        }
         let serato = Self::dir(path)
             .filter(|s| s.join(DATABASE).is_file())
             .ok_or(OpenError::Missing)?;
-        // A damaged database or crate fails here, not on the first playlist.
-        let unreadable = |e: &dyn std::fmt::Display| OpenError::Unreadable(e.to_string());
         let mut reader = SeratoReader::new(&serato, None).map_err(|e| unreadable(&e))?;
         reader.playlists().map_err(|e| unreadable(&e))?;
         Ok(Box::new(reader))
     }
-    fn source(&self, _path: Option<&str>) -> String {
-        DATABASE.into()
+    fn source(&self, path: Option<&str>) -> String {
+        match Self::master(path) {
+            Some(master) => master.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            None => DATABASE.into(),
+        }
     }
 }
 
