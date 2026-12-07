@@ -16,10 +16,17 @@ path = "src/lib.rs"
 [dependencies]
 # Full Unicode case folding, as Python's str.casefold (ß → ss, ς → σ); str::to_lowercase does neither.
 caseless = "0.2"
+# Local time, for the dates pyrekordbox read and wrote in the computer's time zone. rbox brings it already.
+chrono = "0.4"
+# rbox's connection to master.db is a diesel one; our own SQL runs on it.
+diesel = { version = "2.4", default-features = false, features = ["sqlite"] }
 # The home folder; on Windows also the Known Folders, which follow a Music or Documents folder moved into OneDrive.
 dirs = "6"
 # Engine DJ's blobs (Qt's qCompress is zlib).
 flate2 = "1"
+# rekordbox 6/7: finds master.db and opens it with the key it carries (GPL-3.0, hence this app's licence). Pinned: it
+# calls itself early-stage, with API changes ahead.
+rbox = { version = "=0.3.2", default-features = false, features = ["master-db", "bundled-vendored-openssl"] }
 roxmltree = "0.21"
 # Mixxx, Engine DJ and Serato 4/5. The release on libsqlite3-sys 0.38, which rbox (rekordbox) pins, with the feature
 # rbox turns on: one SQLite in the binary, the SQLCipher one, which opens plain databases too.

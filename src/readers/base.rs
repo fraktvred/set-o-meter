@@ -179,45 +179,93 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// A date as Python's `datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()` (Mixxx and Engine DJ write
-/// "2026-09-23 12:22:19" in UTC): a date, then optionally " " or "T", hours, minutes, seconds and a fraction; a zone
-/// suffix is ignored, as `.replace` drops it. Anything else is no date.
-pub fn iso_utc(text: &str) -> Option<f64> {
-    let digits = |s: &str| s.len() >= 2 && s.bytes().all(|b| b.is_ascii_digit());
-    let num = |s: &str| -> Option<i64> { digits(s).then(|| s.parse().ok()).flatten() };
+/// A date and time as Python's `datetime.fromisoformat` reads them: a date, then optionally " " or "T", hours,
+/// optionally minutes, seconds and a fraction (of any length, cut to microseconds), then optionally a zone ("Z",
+/// "+HH", "+HHMM", "+HH:MM", "+HH:MM:SS"). Returns the time read as UTC in whole seconds, its microseconds, and the
+/// zone's offset in seconds east of UTC. shortcut: the compact forms ("20260905", "T101500") and week dates aren't
+/// read; no library writes them.
+pub fn iso_datetime(text: &str) -> Option<(i64, i64, Option<i64>)> {
+    let num = |s: &str, len: usize| -> Option<i64> {
+        (s.len() == len && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse().ok())
+            .flatten()
+    };
     let (date, time) = match text.get(10..11) {
         None => (text, ""),
         Some(" " | "T") => (&text[..10], &text[11..]),
         Some(_) => return None,
     };
     let mut parts = date.splitn(3, '-');
-    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
-    if y.len() != 4 || m.len() != 2 || d.len() != 2 {
-        return None;
-    }
-    let (y, m, d) = (num(y)?, num(m)?, num(d)?);
+    let (y, m, d) = (num(parts.next()?, 4)?, num(parts.next()?, 2)?, num(parts.next()?, 2)?);
     let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
     let month_days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     if !(1..=12).contains(&m) || d < 1 || d > month_days[m as usize - 1] {
         return None;
     }
-    let time = time.split(['Z', '+', '-']).next().unwrap_or("");
-    let mut secs = 0.0;
-    if !time.is_empty() {
-        let (clock, fraction) = time.split_once(['.', ',']).unwrap_or((time, ""));
-        let fields: Vec<&str> = clock.split(':').collect();
-        if !(2..=3).contains(&fields.len()) || fields.iter().any(|f| f.len() != 2) {
-            return None;
-        }
-        let (h, mi) = (num(fields[0])?, num(fields[1])?);
-        let s = fields.get(2).map_or(Some(0), |s| num(s))?;
-        if h > 23 || mi > 59 || s > 59 || (!fraction.is_empty() && !fraction.bytes().all(|b| b.is_ascii_digit())) {
-            return None;
-        }
-        let micros: f64 = format!("{fraction:0<6}")[..6].parse().unwrap_or(0.0);
-        secs = (h * 3600 + mi * 60 + s) as f64 + micros / 1e6;
+    let days = days_from_civil(y, m, d) * 86_400;
+    if time.is_empty() {
+        return (date.len() == text.len()).then_some((days, 0, None));
     }
-    Some(days_from_civil(y, m, d) as f64 * 86_400.0 + secs)
+    // h, m, s and the fraction: (seconds into the day, microseconds), or None.
+    let clock = |text: &str, fraction_allowed: bool| -> Option<(i64, i64)> {
+        let (hms, fraction) = match text.split_once(['.', ',']) {
+            Some((hms, f)) if fraction_allowed => (hms, Some(f)),
+            Some(_) => return None,
+            None => (text, None),
+        };
+        let fields: Vec<&str> = hms.split(':').collect();
+        if fields.len() > 3 || (fraction.is_some() && fields.len() != 3) {
+            return None;
+        }
+        let h = num(fields[0], 2)?;
+        let mi = fields.get(1).map_or(Some(0), |f| num(f, 2))?;
+        let s = fields.get(2).map_or(Some(0), |f| num(f, 2))?;
+        if h > 23 || mi > 59 || s > 59 {
+            return None;
+        }
+        let micros = match fraction {
+            None => 0,
+            Some(f) if !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()) => {
+                format!("{f:0<6}")[..6].parse().ok()?
+            }
+            Some(_) => return None,
+        };
+        Some((h * 3600 + mi * 60 + s, micros))
+    };
+    let zone_at = time.find(['Z', '+', '-']);
+    let (local, zone) = match zone_at {
+        Some(i) => (&time[..i], Some(&time[i..])),
+        None => (time, None),
+    };
+    let (secs, micros) = clock(local, true)?;
+    let offset = match zone {
+        None => None,
+        Some("Z") => Some(0),
+        Some(zone) => {
+            let sign = if zone.starts_with('-') { -1 } else { 1 };
+            let rest = &zone[1..];
+            // "+HHMM" is "+HH:MM" without its colon
+            let rest = if rest.len() == 4 && !rest.contains(':') {
+                format!("{}:{}", &rest[..2], &rest[2..])
+            } else {
+                rest.into()
+            };
+            let (offset, offset_micros) = clock(&rest, true)?;
+            if offset_micros != 0 {
+                return None; // shortcut: Python takes microseconds in an offset; no library writes them
+            }
+            Some(sign * offset)
+        }
+    };
+    Some((days + secs, micros, offset))
+}
+
+/// A date as Python's `datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()` (Mixxx and Engine DJ write
+/// "2026-09-23 12:22:19" in UTC): a zone in the text is dropped, as `.replace` drops it. The float is Python's
+/// `timedelta.total_seconds()`, microseconds over 10⁶, so it matches to the last bit. Anything else is no date.
+pub fn iso_utc(text: &str) -> Option<f64> {
+    let (secs, micros, _) = iso_datetime(text)?;
+    Some((secs * 1_000_000 + micros) as f64 / 1e6)
 }
 
 /// What Setup says about a kind of library.

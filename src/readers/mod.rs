@@ -5,6 +5,7 @@ pub mod base;
 pub mod engine_dj;
 pub mod mixxx;
 pub mod rekordbox;
+pub mod rekordbox_smart;
 pub mod rekordbox_xml;
 pub mod serato;
 pub mod serato_db;

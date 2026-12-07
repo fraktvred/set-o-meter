@@ -447,7 +447,19 @@ CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL, type INTEG
         assert_eq!(iso_utc("2026-09-05 10:00"), Some(1788602400.0));
         assert_eq!(iso_utc("2026-09-05"), Some(1788566400.0));
         assert_eq!(iso_utc("2026-09-05 10:00:00+02:00"), Some(1788602400.0)); // the zone is dropped, as there
-        for bad in ["", "yesterday", "2026-13-01", "2026-02-30 10:00", "2026-09-05 25:00"] {
+        assert_eq!(iso_utc("2026-09-05 10:00:00+0200"), Some(1788602400.0));
+        assert_eq!(iso_utc("2026-09-05 10Z"), Some(1788602400.0));
+        assert_eq!(iso_utc("2026-09-05 10:00:00,1234567"), Some(1788602400.123456));
+        let bad_forms = [
+            "2026-09-05 10:00:00 ",
+            "2026-09-05 10:00:00.",
+            "2026-09-05 24:00:00",
+            "2026-09-05 10:00.5",
+        ];
+        for bad in ["", "yesterday", "2026-13-01", "2026-02-30 10:00", "2026-09-05 25:00"]
+            .into_iter()
+            .chain(bad_forms)
+        {
             assert_eq!(iso_utc(bad), None, "{bad}");
         }
     }
