@@ -1,0 +1,202 @@
+//! What every library reader returns, and what every kind of library answers. Readers only read: none of them ever
+//! writes to a library. (base.py)
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+
+/// The `os` the page gets from `start`: it picks ⌘ or Ctrl by it.
+pub const OS: &str = if cfg!(target_os = "macos") {
+    "mac"
+} else if cfg!(windows) {
+    "win"
+} else {
+    "linux"
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cue {
+    /// The DJ software's own name for the slot, e.g. "Hot cue A", so the Setup mapping speaks its words.
+    pub name: String,
+    /// Seconds from the start of the file.
+    pub at: f64,
+    pub is_loop: bool,
+}
+
+impl Cue {
+    pub fn new(name: impl Into<String>, at: f64, is_loop: bool) -> Self {
+        Cue {
+            name: name.into(),
+            at,
+            is_loop,
+        }
+    }
+}
+
+/// `PartialEq` is what `Api::check` compares two reads with, so readers return cues sorted by time.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Track {
+    pub title: String,
+    pub artist: String,
+    /// Seconds; 0 when the library doesn't know it (streams, broken files).
+    pub length: f64,
+    /// 0 when not analysed.
+    pub bpm: f64,
+    pub cues: Vec<Cue>,
+    /// The library's own id for the track: the saved set-end line follows it, not a position.
+    pub id: String,
+}
+
+impl Track {
+    pub fn cue(&self, name: &str) -> Option<&Cue> {
+        self.cues.iter().find(|c| c.name == name)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Playlist {
+    /// Stable within one library: what the per-playlist set-end line is saved under.
+    pub id: String,
+    /// Folders, then the playlist's own name.
+    pub path: Vec<String>,
+    pub count: usize,
+    /// Position in the DJ software's own sidebar, for the "As in rekordbox" playlist order.
+    pub order: i64,
+    /// Unix time its track list last changed; None where the software keeps no date.
+    pub changed: Option<f64>,
+}
+
+impl Playlist {
+    pub fn name(&self) -> &str {
+        self.path.last().map_or("", String::as_str)
+    }
+}
+
+/// The readers' playlist order: by path, each part lowercased (Python's `str.lower`, which Rust's `to_lowercase`
+/// matches; Vec<String> compares as Python's lists of str do, by code point). A stable sort, as Python's.
+pub fn sort_by_path(playlists: &mut [Playlist]) {
+    playlists.sort_by_cached_key(|p| p.path.iter().map(|part| part.to_lowercase()).collect::<Vec<_>>());
+}
+
+/// An error while reading an opened library. Nothing reads its wording: the page gets no detail for it.
+pub type ReadError = Box<dyn Error + Send + Sync>;
+
+pub trait Reader {
+    /// Shown in the status strip, e.g. "rekordbox 7".
+    fn software(&self) -> String;
+    /// Every cue slot this software has, in its own order; the first four are the default A–D.
+    fn cue_names(&self) -> &'static [&'static str];
+    fn playlists(&mut self) -> Result<Vec<Playlist>, ReadError>;
+    /// The playlist's entries in playlist order, `-----` set-end tracks included. Cues sorted by time, so two reads of
+    /// an unchanged playlist compare equal. A reader closes its library when dropped.
+    fn tracks(&mut self, playlist_id: &str) -> Result<Vec<Track>, ReadError>;
+}
+
+/// Why a library could not be opened: the page's No library and "can't read" screens.
+#[derive(Debug, PartialEq)]
+pub enum OpenError {
+    /// The chosen library file isn't there.
+    Missing,
+    /// The file is there but can't be read, e.g. a rekordbox update rbox can't decrypt yet.
+    Unreadable(String),
+}
+
+/// A path as Setup shows it, with ~ for the home folder.
+pub fn home_short(path: &Path) -> String {
+    let home = dirs::home_dir()
+        .map(|h| h.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let text = path.to_string_lossy();
+    // Python compares the strings, not path components: kept, so "~" means the same as in 1.x.
+    match text.strip_prefix(home.as_str()) {
+        Some(rest) if !home.is_empty() => format!("~{rest}"),
+        _ => text.into_owned(),
+    }
+}
+
+/// The user's Music or Documents folder, where Serato, Engine DJ and Traktor keep their libraries.
+pub fn user_folder(name: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let known = match name {
+            "Music" => dirs::audio_dir(),
+            "Documents" => dirs::document_dir(),
+            _ => None,
+        };
+        if let Some(folder) = known {
+            return folder;
+        }
+    }
+    dirs::home_dir().unwrap_or_default().join(name)
+}
+
+/// What Setup says about a kind of library.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SetupRow {
+    /// The small word beside the name: "found", "not found", "needs export", …
+    pub status: String,
+    /// Where it is, or what to do instead.
+    pub path: String,
+    /// Whether it can be read as it is.
+    pub found: bool,
+}
+
+/// The file dialog's filter when the user points to a library's file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FileFilter {
+    pub name: &'static str,
+    pub extensions: &'static [&'static str],
+}
+
+pub const ALL_FILES: FileFilter = FileFilter {
+    name: "All files",
+    extensions: &["*"],
+};
+
+/// One kind of library: everything the app knows about it lives in its implementation, beside its reader.
+/// `libraries` lists them. The defaults are those of a kind without a reader: Setup shows it, nothing opens it.
+pub trait Kind: Send + Sync {
+    fn id(&self) -> &str;
+    /// Setup's name for it.
+    fn name(&self) -> &str {
+        ""
+    }
+    /// Setup's line under the name.
+    fn sub(&self) -> &str {
+        ""
+    }
+    /// Whether a reader exists.
+    fn ready(&self) -> bool {
+        false
+    }
+    /// Read only from a file the user picks (Setup asks for it), never found by the app itself.
+    fn picked(&self) -> bool {
+        false
+    }
+    fn file_filter(&self) -> FileFilter {
+        ALL_FILES
+    }
+    /// Every cue slot its reader names, in the software's own order: Setup's cue step needs them before the first
+    /// read, and the first four are the cue map's default when the user switches to this library.
+    fn cue_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+    /// What Setup says about it; `path` is the one saved for this kind, if it is the chosen library.
+    fn setup_row(&self, _path: Option<&str>) -> SetupRow {
+        SetupRow::default()
+    }
+    /// The files whose writes mean the library may have changed: the watcher watches these. Empty: never watched.
+    fn files(&self, _path: Option<&str>) -> Vec<PathBuf> {
+        Vec::new()
+    }
+    /// A reader on the library.
+    fn open(&self, _path: Option<&str>) -> Result<Box<dyn Reader>, OpenError> {
+        Err(OpenError::Missing)
+    }
+    /// The library's file as the status log names it.
+    fn source(&self, path: Option<&str>) -> String {
+        match path.and_then(|p| Path::new(p).file_name()) {
+            Some(name) => name.to_string_lossy().into_owned(),
+            None => "library".into(),
+        }
+    }
+}

@@ -1,0 +1,23 @@
+# Set-o-meter 2, the Rust port of the Python app in src/set_o_meter/ (docs: CLAUDE.md, "The Rust rewrite"). The modules
+# are named after the Python files they port, so old and new can be read side by side until the cutover.
+[package]
+name = "set-o-meter"
+version = "2.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Shows how long a DJ playlist plays as a mixed set."
+repository = "https://github.com/fraktvred/set-o-meter"
+publish = false
+
+[lib]
+name = "set_o_meter"
+path = "src/lib.rs"
+
+[dependencies]
+# Full Unicode case folding, as Python's str.casefold (ß → ss, ς → σ); str::to_lowercase does neither.
+caseless = "0.2"
+# The home folder; on Windows also the Known Folders, which follow a Music or Documents folder moved into OneDrive.
+dirs = "6"
+
+[dev-dependencies]
+serde_json = "1"
