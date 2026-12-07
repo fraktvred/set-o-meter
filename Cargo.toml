@@ -18,6 +18,8 @@ path = "src/lib.rs"
 caseless = "0.2"
 # The home folder; on Windows also the Known Folders, which follow a Music or Documents folder moved into OneDrive.
 dirs = "6"
+# Engine DJ's blobs (Qt's qCompress is zlib).
+flate2 = "1"
 roxmltree = "0.21"
 # Mixxx, Engine DJ and Serato 4/5. The release on libsqlite3-sys 0.38, which rbox (rekordbox) pins, with the feature
 # rbox turns on: one SQLite in the binary, the SQLCipher one, which opens plain databases too.

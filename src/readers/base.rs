@@ -169,6 +169,57 @@ pub fn sql_text(row: &rusqlite::Row, column: &str) -> rusqlite::Result<String> {
     })
 }
 
+/// Days since 1970-01-01 of a civil date (Howard Hinnant's days_from_civil).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// A date as Python's `datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()` (Mixxx and Engine DJ write
+/// "2026-09-23 12:22:19" in UTC): a date, then optionally " " or "T", hours, minutes, seconds and a fraction; a zone
+/// suffix is ignored, as `.replace` drops it. Anything else is no date.
+pub fn iso_utc(text: &str) -> Option<f64> {
+    let digits = |s: &str| s.len() >= 2 && s.bytes().all(|b| b.is_ascii_digit());
+    let num = |s: &str| -> Option<i64> { digits(s).then(|| s.parse().ok()).flatten() };
+    let (date, time) = match text.get(10..11) {
+        None => (text, ""),
+        Some(" " | "T") => (&text[..10], &text[11..]),
+        Some(_) => return None,
+    };
+    let mut parts = date.splitn(3, '-');
+    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
+    if y.len() != 4 || m.len() != 2 || d.len() != 2 {
+        return None;
+    }
+    let (y, m, d) = (num(y)?, num(m)?, num(d)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let month_days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if !(1..=12).contains(&m) || d < 1 || d > month_days[m as usize - 1] {
+        return None;
+    }
+    let time = time.split(['Z', '+', '-']).next().unwrap_or("");
+    let mut secs = 0.0;
+    if !time.is_empty() {
+        let (clock, fraction) = time.split_once(['.', ',']).unwrap_or((time, ""));
+        let fields: Vec<&str> = clock.split(':').collect();
+        if !(2..=3).contains(&fields.len()) || fields.iter().any(|f| f.len() != 2) {
+            return None;
+        }
+        let (h, mi) = (num(fields[0])?, num(fields[1])?);
+        let s = fields.get(2).map_or(Some(0), |s| num(s))?;
+        if h > 23 || mi > 59 || s > 59 || (!fraction.is_empty() && !fraction.bytes().all(|b| b.is_ascii_digit())) {
+            return None;
+        }
+        let micros: f64 = format!("{fraction:0<6}")[..6].parse().unwrap_or(0.0);
+        secs = (h * 3600 + mi * 60 + s) as f64 + micros / 1e6;
+    }
+    Some(days_from_civil(y, m, d) as f64 * 86_400.0 + secs)
+}
+
 /// What Setup says about a kind of library.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SetupRow {
