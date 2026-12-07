@@ -211,6 +211,17 @@ No real track, artist, playlist or library data in code, tests, fixtures or comm
 database, an XML export or a database key (`.gitignore` blocks the usual files). Real libraries are for manual QA only,
 and their output stays out of the repo.
 
+## The Rust rewrite (branch `rust` only)
+
+The app is being ported to Rust on the `rust` branch, following `docs/set-o-meter-rust-plan.md` in the workspace
+above this repo (user, 2026-12-07). On that branch, and only there, these rules replace their counterparts below:
+
+- Every rewrite commit goes to `rust`; `main` stays the releasable MIT 1.x until the cutover merges the branch.
+- **Agents may push the `rust` branch**, so CI builds Windows and Linux. Never `main`, never a tag, never a
+  release, never a force push.
+- From the commit that adds rbox, the app on this branch is GPL-3.0-only (rbox is); `main` stays MIT.
+- `test.yml` runs on every push, `rust` included.
+
 ## Commits
 
 Several Claude sessions may work in this checkout at once. A commit takes only your own work, and nothing you do
