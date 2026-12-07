@@ -5,5 +5,6 @@ pub mod api;
 pub mod demo;
 pub mod engine;
 pub mod libraries;
+pub mod preview;
 pub mod readers;
 pub mod store;
