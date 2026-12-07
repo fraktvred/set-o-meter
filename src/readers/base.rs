@@ -106,6 +106,9 @@ pub fn home_short(path: &Path) -> String {
         .map(|h| h.to_string_lossy().into_owned())
         .unwrap_or_default();
     let text = path.to_string_lossy();
+    // Python's Path turns / into \ on Windows, so a path shows in the OS's own form
+    #[cfg(windows)]
+    let text = std::borrow::Cow::<str>::Owned(text.replace('/', "\\"));
     // Python compares the strings, not path components: kept, so "~" means the same as in 1.x.
     match text.strip_prefix(home.as_str()) {
         Some(rest) if !home.is_empty() => format!("~{rest}"),
