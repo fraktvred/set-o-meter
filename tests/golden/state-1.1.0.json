@@ -1,0 +1,31 @@
+{
+ "settings": {
+  "library": {
+   "id": "demo",
+   "path": null
+  },
+  "setupDone": true
+ },
+ "libraries": {
+  "demo:": {
+   "lines": {
+    "6": {
+     "id": "Bruch/Coda",
+     "nth": 1,
+     "name": "Coda"
+    },
+    "5": {
+     "id": "Kalt & Weit/Nebelbank",
+     "nth": 1,
+     "name": "Nebelbank"
+    },
+    "4": {
+     "id": "Mira Sol/Second Glass",
+     "nth": 1,
+     "name": "Second Glass"
+    }
+   },
+   "lastPlaylist": "4"
+  }
+ }
+}

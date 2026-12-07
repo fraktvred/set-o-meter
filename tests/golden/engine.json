@@ -1,0 +1,82 @@
+{
+ "fmt": {
+  "0": "0:00",
+  "0.49": "0:00",
+  "0.5": "0:01",
+  "1.5": "0:02",
+  "2.5": "0:03",
+  "59.5": "1:00",
+  "59.49": "0:59",
+  "3599.5": "1:00:00",
+  "3600": "1:00:00",
+  "4316": "1:11:56",
+  "86399.5": "24:00:00"
+ },
+ "fallbackWhy": {
+  "30.0": "whole track, 30 s fades",
+  "12.5": "whole track, 12.5 s fades",
+  "0.0": "whole track, 0 s fades",
+  "0.1": "whole track, 0.1 s fades",
+  "12.3456789": "whole track, 12.3457 s fades",
+  "1234567.0": "whole track, 1.23457e+06 s fades",
+  "1e-05": "whole track, 1e-05 s fades",
+  "999999.5": "whole track, 1e+06 s fades"
+ },
+ "formatArtist": {
+  "Mira Sol; Osk; mira sol": "Mira Sol & Osk",
+  "Wind, Rain & Fire": "Wind, Rain & Fire",
+  "Straße; STRASSE": "Straße",
+  "ΟΔΟΣ, οδος": "ΟΔΟΣ",
+  "ǅemal; ǆemal": "ǅemal",
+  " ; , ": "; ,",
+  "": "",
+  "A,B;b, C ;a": "A, B & C",
+  "ﬁre; FIRE": "ﬁre",
+  "İpek; i̇pek": "İpek"
+ },
+ "tracklist": {
+  "numbered": "1.      0:00  Osk - Track 0\n2.      6:10  Osk - Track 1\n3.     12:20  Osk - Track 2\n4.     18:30  Osk - Track 3\n5.     24:40  Osk - Track 4\n6.     30:50  Osk - Track 5\n7.     37:00  Osk - Track 6\n8.     43:10  Osk - Track 7\n9.     49:20  Osk - Track 8\n10.    55:30  Osk - Track 9\n11.  1:01:40  Osk - Track 10\n12.  1:07:50  Osk - Track 11",
+  "plain": " 0:00  Osk - Track 0\n 6:10  Osk - Track 1\n12:20  Osk - Track 2",
+  "empty": ""
+ },
+ "sortKey": [
+  [
+   "ist"
+  ],
+  [
+   "İst"
+  ],
+  [
+   "Sets"
+  ],
+  [
+   "sets",
+   "apple"
+  ],
+  [
+   "Sets",
+   "Zebra"
+  ],
+  [
+   "Ärger"
+  ],
+  [
+   "ΟΔΟΣ"
+  ],
+  [
+   "οδος"
+  ]
+ ],
+ "isSetEnd": {
+  "-----": true,
+  " – — ": false,
+  "-": true,
+  "": false,
+  "  ": false,
+  "--x": false,
+  "—": true
+ },
+ "cue": [
+  "Hot cue A"
+ ]
+}
