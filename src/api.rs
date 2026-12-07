@@ -12,11 +12,13 @@
 use crate::demo::DemoKind;
 use crate::engine::{self, CueMode, Note, TempoMode};
 use crate::libraries;
-use crate::readers::base::{FileFilter, Kind, OpenError, Playlist, Track, ALL_FILES, OS};
+use crate::readers::base::{FileFilter, Kind, OpenError, Playlist, Reader, Track, ALL_FILES, OS};
 use crate::store::Store;
+use crate::watch::{Watcher, SETTLE};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant};
 
 pub const RELEASES: &str = "https://github.com/fraktvred/set-o-meter/releases";
 
@@ -38,6 +40,8 @@ pub trait Shell: Send + Sync {
         Ok(())
     }
     fn open_url(&self, _url: &str) {}
+    /// Run a script in the page: the watcher's `libraryChanged()`.
+    fn eval(&self, _js: &str) {}
 }
 
 pub struct NoShell;
@@ -222,6 +226,21 @@ struct Snapshot {
     tracks: Option<Vec<Track>>,
 }
 
+/// Takes the reader so it is closed (dropped) when the read ends, whether or not it failed.
+fn read_all(mut reader: Box<dyn Reader>, playlist_id: Option<&str>) -> Result<Snapshot, String> {
+    let playlists = reader.playlists().map_err(|e| e.to_string())?;
+    let tracks = match playlist_id {
+        Some(id) if playlists.iter().any(|p| p.id == id) => Some(reader.tracks(id).map_err(|e| e.to_string())?),
+        _ => None,
+    };
+    Ok(Snapshot {
+        software: reader.software(),
+        cue_names: reader.cue_names(),
+        playlists,
+        tracks,
+    })
+}
+
 /// How a library id becomes its Kind: `libraries::kind`, or a test's invented library.
 pub type KindLookup = Arc<dyn Fn(&str) -> Box<dyn Kind> + Send + Sync>;
 
@@ -233,6 +252,11 @@ struct State {
     /// The shown playlist as last read: `check` compares a new read against it.
     tracks: Vec<Track>,
     playlist_id: Option<String>,
+    watcher: Option<Watcher>,
+    /// The library key the watcher is for.
+    watched: Option<String>,
+    /// When our own last read ended: the file events it caused are not a change.
+    read_done: Option<Instant>,
 }
 
 impl State {
@@ -297,25 +321,37 @@ impl State {
     }
 
     /// Open the library afresh, read it, close it. Every read goes through here: a long-lived session would keep its
-    /// old snapshot. A library that can't be opened comes back as the page's error answer (Err); an error while
-    /// reading is the outer Err.
-    fn read(&self, playlist_id: Option<&str>) -> Result<Result<Snapshot, Value>, String> {
-        let mut reader = match self.kind().open(self.library_path().as_deref()) {
+    /// old snapshot, and the close time tells `library_written` which file events were our own. A library that can't
+    /// be opened comes back as the page's error answer (Err); an error while reading is the outer Err.
+    fn read(&mut self, playlist_id: Option<&str>) -> Result<Result<Snapshot, Value>, String> {
+        let reader = match self.kind().open(self.library_path().as_deref()) {
             Ok(reader) => reader,
             Err(OpenError::Missing) => return Ok(Err(json!({"error": "noLibrary"}))),
             Err(OpenError::Unreadable(detail)) => return Ok(Err(json!({"error": "dbChanged", "detail": detail}))),
         };
-        let playlists = reader.playlists().map_err(|e| e.to_string())?;
-        let tracks = match playlist_id {
-            Some(id) if playlists.iter().any(|p| p.id == id) => Some(reader.tracks(id).map_err(|e| e.to_string())?),
-            _ => None,
-        };
-        Ok(Ok(Snapshot {
-            software: reader.software(),
-            cue_names: reader.cue_names(),
-            playlists,
-            tracks,
-        }))
+        let snap = read_all(reader, playlist_id); // the reader is closed when this returns
+        self.read_done = Some(Instant::now());
+        Ok(Ok(snap?))
+    }
+
+    /// Watch the chosen library's files, unless they are watched already.
+    fn watch(&mut self, api: Weak<Api>) {
+        let key = self.library_key();
+        if self.watched.as_ref() == Some(&key) {
+            return;
+        }
+        if let Some(old) = self.watcher.take() {
+            old.stop();
+        }
+        let files = self.kind().files(self.library_path().as_deref());
+        self.watcher = (!files.is_empty()).then(|| {
+            Watcher::new(&files, move || {
+                if let Some(api) = api.upgrade() {
+                    api.library_written();
+                }
+            })
+        });
+        self.watched = Some(key);
     }
 
     /// The saved line as a set end, or (None, the name of its track) when that track has left the playlist.
@@ -394,18 +430,20 @@ impl State {
 }
 
 pub struct Api {
+    /// Itself, for the watcher's callback; Weak, so dropping the Api stops its watcher.
+    me: Weak<Api>,
     shell: Box<dyn Shell>,
     state: Mutex<State>,
 }
 
 impl Api {
     /// `store_path` None keeps the state in memory (the demo, the preview, the tests).
-    pub fn new(demo: bool, store_path: Option<PathBuf>, shell: Box<dyn Shell>) -> Self {
+    pub fn new(demo: bool, store_path: Option<PathBuf>, shell: Box<dyn Shell>) -> Arc<Self> {
         Self::with_kinds(demo, store_path, shell, Arc::new(libraries::kind))
     }
 
     /// As `new`, with library ids looked up by `kinds`: the tests' seam for an invented library they edit.
-    pub fn with_kinds(demo: bool, store_path: Option<PathBuf>, shell: Box<dyn Shell>, kinds: KindLookup) -> Self {
+    pub fn with_kinds(demo: bool, store_path: Option<PathBuf>, shell: Box<dyn Shell>, kinds: KindLookup) -> Arc<Self> {
         let mut store = Store::new(store_path);
         let saved = store.section("settings").clone();
         let mut settings = defaults();
@@ -424,12 +462,16 @@ impl Api {
             settings,
             tracks: Vec::new(),
             playlist_id: None,
+            watcher: None,
+            watched: None,
+            read_done: None,
         };
         state.fit_cue_map();
-        Api {
+        Arc::new_cyclic(|me| Api {
+            me: me.clone(),
             shell,
             state: Mutex::new(state),
-        }
+        })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -518,6 +560,7 @@ impl Api {
         };
         let last = state.memory().get("lastPlaylist").cloned().unwrap_or(Value::Null);
         state.save()?;
+        state.watch(self.me.clone());
         Ok(json!({
             "software": snap.software,
             "cueNames": snap.cue_names,
@@ -618,17 +661,33 @@ impl Api {
     /// page takes quietly: a change elsewhere in the library is not "this playlist changed". The page asks on every
     /// focus; the watcher asks after a write. A failed read counts as no change: the next reload shows the error.
     pub fn check(&self) -> ApiResult {
-        let state = self.lock();
+        let mut state = self.lock();
         let nothing = json!({"changed": false, "playlists": null});
-        let Some(id) = state.playlist_id.as_deref() else {
+        let Some(id) = state.playlist_id.clone() else {
             return Ok(nothing);
         };
-        let Ok(Ok(snap)) = state.read(Some(id)) else {
+        let Ok(Ok(snap)) = state.read(Some(&id)) else {
             return Ok(nothing);
         };
         // tracks None: the playlist is gone, which is a change too
         let changed = snap.tracks.as_ref() != Some(&state.tracks);
         Ok(json!({"changed": changed, "playlists": playlists_json(&snap.playlists)}))
+    }
+
+    /// The watcher's callback. Opening master.db makes SQLite create and remove its -wal file: events that end with
+    /// our own read are ours.
+    fn library_written(&self) {
+        // shortcut: a real write in the same SETTLE + 1 s is missed too, until the next write or focus.
+        let ours = self
+            .lock()
+            .read_done
+            .is_some_and(|t| t.elapsed() < SETTLE + Duration::from_secs(1));
+        if ours {
+            return;
+        }
+        if self.check().is_ok_and(|answer| answer["changed"] == true) {
+            self.shell.eval("libraryChanged()");
+        }
     }
 
     pub fn view(&self, cut: Option<i64>) -> ApiResult {

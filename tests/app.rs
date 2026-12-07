@@ -3,13 +3,13 @@
 //! command: Tauri's clipboard plugin copies.)
 
 use serde_json::{json, Value};
-use set_o_meter::api::{Api, KindLookup, NoShell};
+use set_o_meter::api::{Api, KindLookup, NoShell, Shell};
 use set_o_meter::libraries;
 use set_o_meter::readers::base::{Cue, Kind, OpenError, Playlist, ReadError, Reader, Track};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-fn demo() -> Api {
+fn demo() -> Arc<Api> {
     Api::new(true, None, Box::new(NoShell))
 }
 
@@ -146,7 +146,7 @@ fn lookup(lib: &Shared) -> KindLookup {
     })
 }
 
-fn fake(name: &str, titles: &[&'static str]) -> (Api, Shared, PathBuf, KindLookup) {
+fn fake(name: &str, titles: &[&'static str]) -> (Arc<Api>, Shared, PathBuf, KindLookup) {
     let lib = Arc::new(Mutex::new(FakeLibrary {
         titles: titles.to_vec(),
         other: 5,
@@ -286,4 +286,44 @@ fn setup_lists_each_librarys_cue_names() {
 #[test]
 fn unknown_settings_are_refused() {
     assert!(demo().save_settings(&json!({"colour": "red"})).is_err());
+}
+
+/// Hands each script the window would run in the page to the test.
+struct Page(Mutex<std::sync::mpsc::Sender<String>>);
+impl Shell for Page {
+    fn eval(&self, js: &str) {
+        let _ = self.0.lock().unwrap().send(js.into());
+    }
+}
+
+fn export(titles: &[&str]) -> String {
+    let tracks: String = titles
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            format!(r#"<TRACK TrackID="{i}" Name="{t}" TotalTime="300" Location="file://localhost/{i}.wav"/>"#)
+        })
+        .collect();
+    let keys: String = (0..titles.len()).map(|i| format!(r#"<TRACK Key="{i}"/>"#)).collect();
+    format!(
+        r#"<DJ_PLAYLISTS><COLLECTION>{tracks}</COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">
+           <NODE Name="Set" Type="1" KeyType="0">{keys}</NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>"#
+    )
+}
+
+#[test]
+fn an_edit_on_disk_reaches_the_page_by_itself() {
+    let xml = scratch("watched").with_file_name("rekordbox.xml");
+    std::fs::write(&xml, export(&["One", "Two"])).unwrap();
+    let (tx, page) = std::sync::mpsc::channel();
+    let api = Api::new(false, None, Box::new(Page(Mutex::new(tx))));
+    api.save_settings(&json!({"library": {"id": "rekordboxXml", "path": xml.to_str().unwrap()}}))
+        .unwrap();
+    let id = api.open_library().unwrap()["playlists"][0]["id"].clone();
+    api.read_playlist(&id).unwrap();
+    // events within SETTLE + 1 s of our own read are taken for its own
+    std::thread::sleep(std::time::Duration::from_millis(1600));
+    std::fs::write(&xml, export(&["One", "Two", "Three"])).unwrap();
+    let js = page.recv_timeout(std::time::Duration::from_secs(4));
+    assert_eq!(js.as_deref(), Ok("libraryChanged()"));
 }

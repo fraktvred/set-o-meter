@@ -27,6 +27,8 @@ flate2 = "1"
 # rekordbox 6/7: finds master.db and opens it with the key it carries (GPL-3.0, hence this app's licence). Pinned: it
 # calls itself early-stage, with API changes ahead.
 rbox = { version = "=0.3.2", default-features = false, features = ["master-db", "bundled-vendored-openssl"] }
+# File events on the library's folder (watch.rs); the polling watcher for network and USB drives.
+notify = "9"
 roxmltree = "0.21"
 # Mixxx, Engine DJ and Serato 4/5. The release on libsqlite3-sys 0.38, which rbox (rekordbox) pins, with the feature
 # rbox turns on: one SQLite in the binary, the SQLCipher one, which opens plain databases too.

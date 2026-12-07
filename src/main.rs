@@ -7,6 +7,7 @@ use serde_json::Value;
 use set_o_meter::api::{dispatch, Api, Shell};
 use set_o_meter::readers::base::FileFilter;
 use set_o_meter::store::default_path;
+use std::sync::Arc;
 use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
@@ -34,7 +35,7 @@ Shows how long a DJ playlist plays as a mixed set.
 /// `async`: calls run on worker threads, as pywebview's did. On the main thread a read would freeze the startup
 /// sequence and the file dialog would deadlock.
 #[tauri::command(async)]
-fn api(method: String, args: Vec<Value>, api: tauri::State<Api>) -> Result<Value, String> {
+fn api(method: String, args: Vec<Value>, api: tauri::State<Arc<Api>>) -> Result<Value, String> {
     dispatch(&api, &method, &args)
 }
 
@@ -75,6 +76,12 @@ impl Shell for Window {
 
     fn open_url(&self, url: &str) {
         let _ = self.0.opener().open_url(url, None::<&str>);
+    }
+
+    fn eval(&self, js: &str) {
+        if let Some(w) = self.main() {
+            let _ = w.eval(js);
+        }
     }
 }
 

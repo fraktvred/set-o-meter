@@ -9,7 +9,6 @@ use crate::api::{dispatch, Api, NoShell, NOT_IN_PREVIEW};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
 
 /// shortcut: the page is read from the source tree, so the preview runs from a checkout only; embed it if a built app
 /// ever needs the preview.
@@ -31,7 +30,7 @@ pub fn serve(port: u16) -> io::Result<()> {
 }
 
 fn run(listener: TcpListener) -> io::Result<()> {
-    let api = Arc::new(Api::new(true, None, Box::new(NoShell)));
+    let api = Api::new(true, None, Box::new(NoShell));
     for stream in listener.incoming() {
         let api = api.clone();
         let stream = stream?;

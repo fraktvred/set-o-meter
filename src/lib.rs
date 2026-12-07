@@ -8,3 +8,4 @@ pub mod libraries;
 pub mod preview;
 pub mod readers;
 pub mod store;
+pub mod watch;
