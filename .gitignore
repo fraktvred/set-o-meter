@@ -5,6 +5,9 @@ __pycache__/
 .ruff_cache/
 dist/
 build/
+target/
+# Tauri writes the capability schemas here on every build
+gen/
 
 # Never commit a DJ library: databases, XML exports, NML collections, Serato's database and crates, keys
 *.db

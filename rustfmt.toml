@@ -1,0 +1,2 @@
+# The same line length as the Python code had (ruff, 120).
+max_width = 120
