@@ -152,8 +152,8 @@ bar markers more than as fade points.
   to it by choosing its `database V2`). Crates are `Subcrates/*.crate`, a subcrate's name joined by `%%`. Paths in
   crates and the database start at the root of the drive whose `_Serato_` lists them. Track details come from
   `database V2`; hot cues from the audio files' "Serato Markers2" tags (MP3 / WAV / AIFF ID3, M4A freeform atom, FLAC
-  comment), checked against Mixxx's test dumps and two MP3s Serato tagged. The tags are parsed with the standard
-  library: mutagen is GPL and this app is MIT. Parsed tags are cached by file mtime and size. The sidebar order is
+  comment), checked against Mixxx's test dumps and two MP3s Serato tagged. The tags are parsed by our own code
+  (it works and has tests). Parsed tags are cached by file mtime and size. The sidebar order is
   `neworder.pref` (UTF-16 big-endian lines `[crate]Gigs%%Friday`); crates it doesn't list follow by name. Like
   Serato, the reader also lists the crates of every connected drive with a `_Serato_` folder (`drive_seratos`), under
   the drive's name and with ids `"<drive>\t<crate>"`; the library's own crates keep bare ids (user, 2026-12-04, both).

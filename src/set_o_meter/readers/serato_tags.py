@@ -1,5 +1,5 @@
 """Serato's hot cues, read from the audio file's tags, where Serato keeps them ("Serato Markers2"). Standard library
-only: the usual tag library, mutagen, is GPL, and this app is MIT.
+only: it works, has tests, and keeps the app free of a tag library.
 
 The format is documented in github.com/Holzhaus/serato-tags and implemented in Mixxx (`src/track/serato/`). It was
 checked against Mixxx's test dumps (MP3, MP4, FLAC) and two MP3s Serato tagged.

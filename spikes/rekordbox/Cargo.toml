@@ -1,0 +1,13 @@
+# Spike S2 of docs/set-o-meter-rust-plan.md: rbox opens the real master.db read-only, and rusqlite links beside it.
+# Throwaway: removed once the rekordbox reader (step 2.7) runs. Prints counts only, never library content.
+[package]
+name = "spike-rekordbox"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+rbox = { version = "=0.3.2", default-features = false, features = ["master-db", "bundled-vendored-openssl"] }
+diesel = { version = "2.4", default-features = false, features = ["sqlite"] }
+rusqlite = "=0.40.2"

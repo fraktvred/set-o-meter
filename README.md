@@ -6,7 +6,7 @@
 
 Reads your DJ library and times the playlist with every transition overlapped, straight from your cues.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-555?style=flat-square)](#-download)
 [![Python](https://img.shields.io/badge/python-3.12-470ff4?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
 [![Tests](https://img.shields.io/github/actions/workflow/status/fraktvred/set-o-meter/test.yml?style=flat-square&label=tests)](https://github.com/fraktvred/set-o-meter/actions/workflows/test.yml)
@@ -86,7 +86,7 @@ Built with AI agents, steered and tried by hand.
 <details>
 <summary><b>Is it free?</b></summary>
 
-Yes. Set-o-meter is open source under the MIT licence, with no paid tier and no account.
+Yes. Set-o-meter is open source under the GPL 3.0 licence, with no paid tier and no account.
 </details>
 
 <details>
@@ -127,6 +127,7 @@ Serato smart crates and Ogg files, and Traktor smart playlists. rekordbox smart 
 
 ## 📄 Licence
 
-[MIT](LICENSE). The bundled fonts, Inter and Geist Mono, are under the SIL Open Font License.
+[GPL-3.0-only](LICENSE), from version 2.0; 1.x was released under MIT. The bundled fonts, Inter and Geist Mono, are
+under the SIL Open Font License.
 
 <div align="center"><sub>Made for our own nights by <a href="https://fraktvred.com">Fraktvred</a>.</sub></div>
