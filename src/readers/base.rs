@@ -129,6 +129,46 @@ pub fn user_folder(name: &str) -> PathBuf {
     dirs::home_dir().unwrap_or_default().join(name)
 }
 
+/// A library database opened read-only, so no reader can ever write to it. Fails as `Kind::open` does.
+pub fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, OpenError> {
+    use rusqlite::OpenFlags;
+    if !path.is_file() {
+        return Err(OpenError::Missing);
+    }
+    let unreadable = |e: rusqlite::Error| OpenError::Unreadable(e.to_string());
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let db = rusqlite::Connection::open_with_flags(path, flags).map_err(unreadable)?;
+    // A file that isn't SQLite fails here, not on opening.
+    db.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
+        .map_err(unreadable)?;
+    Ok(db)
+}
+
+/// A column as Python's sqlite3 gives it to `float(x or 0)`: a number, a numeric text, or 0 for anything else.
+pub fn sql_number(row: &rusqlite::Row, column: &str) -> rusqlite::Result<f64> {
+    use rusqlite::types::ValueRef;
+    Ok(match row.get_ref(column)? {
+        ValueRef::Integer(i) => i as f64,
+        ValueRef::Real(f) => f,
+        ValueRef::Text(t) => std::str::from_utf8(t)
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
+            .unwrap_or(0.0),
+        ValueRef::Null | ValueRef::Blob(_) => 0.0,
+    })
+}
+
+/// A column as Python's `x or ""`: text, a number written out, or "" for NULL.
+pub fn sql_text(row: &rusqlite::Row, column: &str) -> rusqlite::Result<String> {
+    use rusqlite::types::ValueRef;
+    Ok(match row.get_ref(column)? {
+        ValueRef::Text(t) | ValueRef::Blob(t) => String::from_utf8_lossy(t).into_owned(),
+        ValueRef::Integer(i) => i.to_string(),
+        ValueRef::Real(f) => f.to_string(),
+        ValueRef::Null => String::new(),
+    })
+}
+
 /// What Setup says about a kind of library.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SetupRow {
