@@ -1,9 +1,0 @@
-{
-  "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Set-o-meter spike",
-  "version": "0.0.0",
-  "identifier": "com.fraktvred.set-o-meter.spike",
-  "build": { "frontendDist": "../../src/set_o_meter/ui" },
-  "app": { "withGlobalTauri": true, "windows": [] },
-  "bundle": { "active": false, "icon": ["../../icons/icon.png", "../../icons/icon.ico"] }
-}
