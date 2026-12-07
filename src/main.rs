@@ -25,6 +25,28 @@ window.pywebview = {api: new Proxy({}, {get: (_, method) => (...args) =>
   window.__TAURI__.core.invoke('api', {method, args})})};
 "#;
 
+/// What pywebview's customize.js did to every page (text_select, zoomable and draggable off): no text cursor, no
+/// pinch or ctrl-wheel zoom, no dragging images and links out.
+const CUSTOMIZE: &str = r#"
+window.addEventListener('DOMContentLoaded', () => {
+  const css = document.createElement('style');
+  css.textContent = 'body {-webkit-user-select: none; user-select: none; cursor: default;}';
+  document.head.appendChild(css);
+  document.body.addEventListener('touchstart', e => {
+    if (e.touches.length > 1 || e.targetTouches.length > 1) {
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    }
+  }, {passive: false});
+  window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, {passive: false});
+  document.addEventListener('dragstart', e => {
+    if (e.target.tagName === 'IMG' || e.target.tagName === 'A') e.preventDefault();
+  });
+});
+"#;
+
+/// pywebview showed no right-click menu outside `--debug` (an emptied menu on macOS, none on Windows and Qt).
+const NO_CONTEXT_MENU: &str = "window.addEventListener('contextmenu', e => e.preventDefault());";
+
 const USAGE: &str = "usage: set-o-meter [--demo] [--debug]
 
 Shows how long a DJ playlist plays as a mixed set.
@@ -139,14 +161,20 @@ fn run(demo: bool, debug: bool) {
             let api = Api::new(demo, store, Box::new(Window(app.handle().clone())));
             let on_top = api.start()?["settings"]["onTop"].as_bool().unwrap_or(false);
             app.manage(api);
+            let mut script = format!("{SHIM}{CUSTOMIZE}");
+            if !debug {
+                script.push_str(NO_CONTEXT_MENU);
+            }
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Set-o-meter")
                 .inner_size(POCKET.0, POCKET.1)
                 .min_inner_size(MIN_PAGE.0, MIN_PAGE.1)
                 .background_color(tauri::window::Color(0x14, 0x18, 0x1f, 0xff))
-                .initialization_script(SHIM)
+                .initialization_script(script)
                 .disable_drag_drop_handler()
                 .devtools(debug)
+                // Windows: F5, Ctrl+R, Ctrl+F, Ctrl+P reach only the page, as pywebview set WebView2 up
+                .browser_accelerator_keys(debug)
                 .build()?;
             // Tauri builds every macOS window with a full-size content view (tauri#10225), so its inner size includes
             // the title bar and the page would get 788 of 820. Without the flag the page gets the full 400 × 820.
