@@ -258,16 +258,6 @@ No real track, artist, playlist or library data in code, tests, fixtures or comm
 database, an XML export or a database key (`.gitignore` blocks the usual files). Real libraries are for manual QA only,
 and their output stays out of the repo.
 
-## The `rust` branch (until it merges into `main`)
-
-2.0 is built on the `rust` branch, following `docs/set-o-meter-rust-plan.md` in the workspace above this repo (user,
-2026-12-07). `main` stays the releasable MIT 1.1.0 until the user merges `rust` into it; the merge also changes the
-licence to GPL-3.0-only. On this branch, and only here, these rules replace their counterparts below:
-
-- **Agents may push the `rust` branch**, so CI builds Windows and Linux. Never `main`, never a tag, never a
-  release, never a force push.
-- `test.yml` runs on every push, `rust` included.
-
 ## Commits
 
 Several Claude sessions may work in this checkout at once. A commit takes only your own work, and nothing you do
