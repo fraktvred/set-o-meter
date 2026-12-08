@@ -55,7 +55,13 @@ impl Store {
             std::fs::create_dir_all(folder)?;
         }
         let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, to_text(&self.data))?;
+        let text = to_text(&self.data);
+        // Python wrote the file in text mode, so on Windows each line ended in \r\n (JSON strings hold no raw newline)
+        #[cfg(windows)]
+        let text = String::from_utf8(text)
+            .expect("serde_json writes UTF-8")
+            .replace('\n', "\r\n");
+        std::fs::write(&tmp, text)?;
         std::fs::rename(&tmp, path) // atomic: a crash mid-write never leaves half a file
     }
 }
@@ -81,14 +87,20 @@ mod tests {
 
     #[test]
     fn a_1_1_0_state_file_is_written_back_byte_for_byte() {
-        let golden = include_str!("../tests/golden/state-1.1.0.json");
+        // as the Python app wrote it on macOS; git may check it out with \r\n on Windows
+        let golden = include_str!("../tests/golden/state-1.1.0.json").replace("\r\n", "\n");
         let path = scratch("golden");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, golden).unwrap();
+        std::fs::write(&path, &golden).unwrap();
         let store = Store::new(Some(path.clone()));
         assert_eq!(store.data["libraries"]["demo:"]["lastPlaylist"], "4");
         store.save().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), golden);
+        let written = if cfg!(windows) {
+            golden.replace('\n', "\r\n")
+        } else {
+            golden
+        };
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), written);
         assert!(!path.with_extension("tmp").exists());
     }
 

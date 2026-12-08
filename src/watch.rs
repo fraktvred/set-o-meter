@@ -207,8 +207,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("set-o-meter-watch-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        // the real path: macOS reports /private/var/… for the temp folder's /var/…
-        dir.canonicalize().unwrap()
+        dir
     }
 
     const SECOND: Duration = Duration::from_secs(1);

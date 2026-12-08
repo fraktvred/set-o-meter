@@ -463,12 +463,15 @@ CREATE TABLE connection (location_id INTEGER PRIMARY KEY NOT NULL, database_uri 
             )
             .unwrap();
         }
+        // as Python's Path.as_uri(): file:///C:/… on Windows
+        let stick_path = stick
+            .join("_Serato_/Library/location.sqlite")
+            .to_string_lossy()
+            .replace('\\', "/");
         let stick_uri = format!(
-            "file://{}",
-            stick
-                .join("_Serato_/Library/location.sqlite")
-                .to_string_lossy()
-                .replace(' ', "%20")
+            "file://{}{}",
+            if stick_path.starts_with('/') { "" } else { "/" },
+            stick_path.replace(' ', "%20")
         );
         for (location, uri) in [
             (

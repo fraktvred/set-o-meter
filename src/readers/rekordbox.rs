@@ -608,12 +608,8 @@ CREATE TABLE djmdCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), Kind 
 
     #[test]
     fn the_kind_names_its_files() {
-        let names: Vec<_> = RekordboxKind
-            .files(Some("/x/master.db"))
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(names, ["/x/master.db", "/x/master.db-wal"]);
+        let files = RekordboxKind.files(Some("/x/master.db"));
+        assert_eq!(files, [Path::new("/x/master.db"), Path::new("/x/master.db-wal")]);
         assert_eq!(RekordboxKind.source(Some("/x/master.db")), "master.db");
         assert_eq!(RekordboxKind.source(None), "master.db");
     }

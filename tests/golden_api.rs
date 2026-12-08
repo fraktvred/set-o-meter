@@ -122,10 +122,11 @@ fn every_answer_matches_the_python_app() {
             calls += 1;
         }
         if name == "moving the line" {
-            let left = std::fs::read_to_string(&path).unwrap();
+            // line ends aside: \r\n on Windows, as Python wrote them there; git may check out either
+            let left = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
             assert_eq!(
                 left,
-                include_str!("golden/state-1.1.0.json"),
+                include_str!("golden/state-1.1.0.json").replace("\r\n", "\n"),
                 "the state file it leaves"
             );
         }
