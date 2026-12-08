@@ -3,6 +3,9 @@
 //! The page is unchanged from the Python app: it calls `window.pywebview.api.<method>(...args)`. The shim below
 //! defines that as one Tauri command, `api`, which hands the call to `api::dispatch` on a worker thread.
 
+// A release on Windows opens no console window beside its own, as PyInstaller's windowed build did.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use serde_json::Value;
 use set_o_meter::api::{dispatch, Api, Shell};
 use set_o_meter::readers::base::FileFilter;

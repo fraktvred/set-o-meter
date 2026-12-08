@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the .app's Info.plist by `cargo tauri build`. macOS asks before the app reads these folders; libraries
+     live there (Traktor, an XML export, a drive). -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key>
+  <string>Set-o-meter</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Set-o-meter reads your DJ library to time your playlists.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Set-o-meter reads your DJ library to time your playlists.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Set-o-meter reads your DJ library to time your playlists.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Set-o-meter reads DJ libraries on connected drives.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Set-o-meter reads DJ libraries on network drives.</string>
+</dict>
+</plist>
