@@ -5,13 +5,13 @@
 //! call: the Tauri command and the preview server both go through it. Answers are JSON trees in the key order the
 //! Python app gave them.
 //!
-//! What persists (store.rs): the settings, and per library the last playlist and each playlist's moved set-end line.
-//! The line is saved as the track it follows (its id, and which occurrence of it), not as a position, so it follows
-//! the track when the playlist is reordered.
+//! What persists (store.rs): the settings (settings.rs), and per library the last playlist and each playlist's moved
+//! set-end line (line.rs says how a line is saved).
 
 use crate::demo::DemoKind;
 use crate::engine::{self, Note};
 use crate::libraries;
+use crate::line::{self, Placed};
 use crate::readers::base::{FileFilter, Kind, OpenError, Playlist, Reader, Track, ALL_FILES, OS};
 use crate::settings::{LibraryChoice, Settings};
 use crate::store::Store;
@@ -49,58 +49,12 @@ pub trait Shell: Send + Sync {
 pub struct NoShell;
 impl Shell for NoShell {}
 
-/// Python's `str(x)` on a saved line's name: a hand-edited file may hold anything there.
-fn py_str(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        Value::Null => "None".into(),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        other => other.to_string(),
-    }
-}
-
 fn playlist_json(p: &Playlist) -> Value {
     json!({"id": p.id, "path": p.path, "count": p.count, "order": p.order, "changed": p.changed})
 }
 
 fn playlists_json(playlists: &[Playlist]) -> Value {
     Value::Array(playlists.iter().map(playlist_json).collect())
-}
-
-/// Each track as (id, which occurrence of that id): a playlist may hold the same track twice.
-pub fn occurrences(tracks: &[Track]) -> Vec<(String, u64)> {
-    let mut seen = std::collections::HashMap::new();
-    tracks
-        .iter()
-        .map(|t| {
-            let key = if t.id.is_empty() {
-                format!("{}/{}", t.artist, t.title)
-            } else {
-                t.id.clone()
-            };
-            let nth = seen.entry(key.clone()).or_insert(0);
-            *nth += 1;
-            (key, *nth)
-        })
-        .collect()
-}
-
-/// Rows (indexes into `after`'s set rows) whose cues changed since `before`, and rows that are new. Other edits
-/// (length, BPM, title) still change the numbers but aren't named: the note says "new cues on tracks …".
-pub fn compare(before: &[Track], after: &[Track]) -> (Vec<usize>, Vec<usize>) {
-    let old = engine::split_entries(before).tracks;
-    let new = engine::split_entries(after).tracks;
-    let by_key: std::collections::HashMap<_, _> = occurrences(&old).into_iter().zip(&old).collect();
-    let (mut changed, mut added) = (Vec::new(), Vec::new());
-    for (i, (key, t)) in occurrences(&new).into_iter().zip(&new).enumerate() {
-        match by_key.get(&key) {
-            None => added.push(i),
-            Some(old) if old.cues != t.cues => changed.push(i),
-            Some(_) => {}
-        }
-    }
-    (changed, added)
 }
 
 /// A cut as the page sends it: null for the ----- default, else a whole number.
@@ -306,21 +260,19 @@ impl State {
 
     /// The saved line as a set end, or (None, the name of its track) when that track has left the playlist.
     fn saved_line(&mut self, playlist_id: &str) -> (Option<i64>, Option<String>) {
-        let keys = occurrences(&engine::split_entries(&self.tracks).tracks);
+        let rows = engine::split_entries(&self.tracks).tracks;
         let lines = self.lines();
-        let Some(saved) = lines.get(playlist_id).and_then(Value::as_object) else {
+        // a hand-edited line that isn't an object is left alone, as 1.x did
+        let Some(saved) = lines.get(playlist_id).filter(|v| v.is_object()) else {
             return (None, None);
         };
-        let found = keys.iter().position(|(id, nth)| {
-            saved.get("id").and_then(Value::as_str) == Some(id.as_str())
-                && saved.get("nth").and_then(Value::as_f64) == Some(*nth as f64)
-        });
-        if let Some(i) = found {
-            return (Some(i as i64 + 1), None);
+        match line::place(saved, &rows) {
+            Placed::Cut(cut) => (Some(cut), None),
+            Placed::Gone(name) => {
+                lines.shift_remove(playlist_id); // shift, not swap: the file keeps the other lines in their order
+                (None, Some(name))
+            }
         }
-        let name = saved.get("name").map_or_else(String::new, py_str);
-        lines.shift_remove(playlist_id); // shift, not swap: the file keeps the other lines in their order
-        (None, Some(name))
     }
 
     /// Everything the main screen draws for a set end; `cut` None means the ----- default.
@@ -532,7 +484,7 @@ impl Api {
             return Ok(json!({"error": "gone"}));
         };
         let (changed, added) = if state.playlist_id.as_deref() == Some(id) {
-            compare(&state.tracks, &tracks)
+            line::compare(&state.tracks, &tracks)
         } else {
             (vec![], vec![])
         };
@@ -581,15 +533,7 @@ impl Api {
         let Some(playlist_id) = state.playlist_id.clone() else {
             return Ok(Value::Null); // nothing shown yet: nothing to remember
         };
-        let entries = engine::split_entries(&state.tracks);
-        let line = match cut {
-            Some(cut) if cut != entries.default_cut as i64 && 0 < cut && cut as usize <= entries.tracks.len() => {
-                let i = cut as usize - 1;
-                let (key, nth) = occurrences(&entries.tracks).swap_remove(i);
-                Some(json!({"id": key, "nth": nth, "name": entries.tracks[i].title}))
-            }
-            _ => None,
-        };
+        let line = line::to_save(cut, &engine::split_entries(&state.tracks));
         let lines = state.lines();
         match line {
             Some(line) => {

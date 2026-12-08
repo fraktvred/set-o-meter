@@ -228,6 +228,10 @@ Where the Rust code goes past a plain port (2026-12-08):
   lenient (a bad value keeps its default); `save_settings` is strict: an unknown key or a bad value refuses the whole
   change, where 1.x saved anything the page sent. Numbers stay `serde_json::Number`, so 90 stays 90 in the file and
   answers. Only `save_settings` writes the file's settings section.
+- **The set-end line** (`line.rs`): row keys, placing a saved line, what a moved line saves, and `compare` for the
+  "new cues" note, each tested there without an `Api`. The per-library memory stays a JSON tree in the store, so a
+  hand-edited or newer file keeps what this version doesn't know.
+- **Answers** in `api.rs` are typed structs, turned into JSON by `answer()`; their field order is the golden order.
 
 ## Commits
 
