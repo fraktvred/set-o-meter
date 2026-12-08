@@ -3,7 +3,7 @@
 Each release's section here becomes the top of its GitHub release notes, which show every line break as written:
 keep each entry on one line.
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-08)
 
 - **Rebuilt in Rust.** Same screens, same numbers, same settings: your playlists, set-end lines and choices carry over from 1.x untouched.
 - **A much smaller download.** The Mac DMG is 8 MB.
