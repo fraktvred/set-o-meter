@@ -17,8 +17,8 @@ use std::time::UNIX_EPOCH;
 
 use super::audio_length::audio_length;
 use super::base::{
-    home_short, sort_by_path, user_folder, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow,
-    Track, OS,
+    checked, chosen, sort_by_path, user_folder, with_wal, Cue, FileFilter, Kind, OpenError, Playlist, ReadError,
+    Reader, SetupRow, Track, OS,
 };
 use super::serato_db::{master_db, SeratoDbReader};
 use super::serato_tags::hot_cues;
@@ -413,21 +413,21 @@ pub struct SeratoKind;
 impl SeratoKind {
     /// The Serato 4/5 library to read: the chosen file if it is one, else the default one if Serato made it.
     fn master(path: Option<&str>) -> Option<PathBuf> {
-        match path {
-            Some(p) if !p.is_empty() => Some(PathBuf::from(p)).filter(|p| p.extension().is_some_and(|e| e == "sqlite")),
-            _ => master_db().filter(|m| m.is_file()),
+        match chosen(path) {
+            Some(p) => Some(p).filter(|p| p.extension().is_some_and(|e| e == "sqlite")),
+            None => master_db().filter(|m| m.is_file()),
         }
     }
 
     fn dir(path: Option<&str>) -> Option<PathBuf> {
-        match path {
+        match chosen(path) {
             // Python's Path("database V2").parent is ".", not ""
-            Some(p) if !p.is_empty() => Some(match Path::new(p).parent() {
+            Some(p) => Some(match p.parent() {
                 Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
                 _ => PathBuf::from("."),
             }),
-            _ if OS == "linux" => None,
-            _ => Some(user_folder("Music").join("_Serato_")),
+            None if OS == "linux" => None,
+            None => Some(user_folder("Music").join("_Serato_")),
         }
     }
 }
@@ -456,27 +456,20 @@ impl Kind for SeratoKind {
         CUE_NAMES
     }
     fn setup_row(&self, path: Option<&str>) -> SetupRow {
-        let row = |status: &str, path: String, found| SetupRow {
-            status: status.into(),
-            path,
-            found,
-        };
         if let Some(master) = Self::master(path).filter(|m| m.is_file()) {
-            return row("found", home_short(master.parent().unwrap_or(&master)), true);
+            return SetupRow::found(master.parent().unwrap_or(&master));
         }
         match Self::dir(path) {
-            Some(serato) if serato.join(DATABASE).is_file() => row("found", home_short(&serato), true),
-            _ if OS == "linux" => row("not on Linux", "Choose _Serato_/database V2 on a drive".into(), false),
-            _ => row("not found", "Serato DJ isn't installed".into(), false),
+            Some(serato) if serato.join(DATABASE).is_file() => SetupRow::found(&serato),
+            _ => SetupRow::missing(
+                "Serato DJ isn't installed",
+                Some("Choose _Serato_/database V2 on a drive"),
+            ),
         }
     }
     fn files(&self, path: Option<&str>) -> Vec<PathBuf> {
         if let Some(master) = Self::master(path) {
-            let wal = master.with_file_name(format!(
-                "{}-wal",
-                master.file_name().unwrap_or_default().to_string_lossy()
-            ));
-            return vec![master, wal];
+            return with_wal(master);
         }
         // Crates added, and drives plugged in, after this was asked aren't watched; the check on the next window focus
         // still finds them.
@@ -494,18 +487,13 @@ impl Kind for SeratoKind {
     }
     fn open(&self, path: Option<&str>) -> Result<Box<dyn Reader>, OpenError> {
         // A damaged database or crate, or a schema the reader doesn't know, fails here, not on the first playlist.
-        let unreadable = |e: &dyn std::fmt::Display| OpenError::Unreadable(e.to_string());
         if let Some(master) = Self::master(path) {
-            let mut reader = SeratoDbReader::open(&master)?;
-            reader.playlists().map_err(|e| unreadable(&e))?;
-            return Ok(Box::new(reader));
+            return checked(SeratoDbReader::open(&master)?);
         }
         let serato = Self::dir(path)
             .filter(|s| s.join(DATABASE).is_file())
             .ok_or(OpenError::Missing)?;
-        let mut reader = SeratoReader::new(&serato, None).map_err(|e| unreadable(&e))?;
-        reader.playlists().map_err(|e| unreadable(&e))?;
-        Ok(Box::new(reader))
+        checked(SeratoReader::new(&serato, None).map_err(|e| OpenError::Unreadable(e.to_string()))?)
     }
     fn source(&self, path: Option<&str>) -> String {
         match Self::master(path) {

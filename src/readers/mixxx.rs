@@ -4,8 +4,8 @@
 //! `res/schema.xml`, `src/library/dao/cuedao.cpp`, `src/track/cue.cpp`, `src/util/cmdlineargs.cpp`.
 
 use super::base::{
-    home_short, iso_utc, open_sqlite, sort_by_path, sql_number, sql_text, Cue, FileFilter, Kind, OpenError, Playlist,
-    ReadError, Reader, SetupRow, Track, OS,
+    checked, chosen, iso_utc, open_sqlite, sort_by_path, sql_number, sql_text, with_wal, Cue, FileFilter, Kind,
+    OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
 };
 use rusqlite::types::ValueRef;
 use std::collections::HashMap;
@@ -218,10 +218,7 @@ pub struct MixxxKind;
 
 impl MixxxKind {
     fn path(&self, path: Option<&str>) -> Option<PathBuf> {
-        match path {
-            Some(p) if !p.is_empty() => Some(PathBuf::from(p)),
-            _ => find_db(),
-        }
+        chosen(path).or_else(find_db)
     }
 }
 
@@ -249,33 +246,16 @@ impl Kind for MixxxKind {
     }
     fn setup_row(&self, path: Option<&str>) -> SetupRow {
         match self.path(path) {
-            Some(found) if found.is_file() => SetupRow {
-                status: "found".into(),
-                path: home_short(&found),
-                found: true,
-            },
-            _ => SetupRow {
-                status: "not found".into(),
-                path: "Mixxx isn't installed".into(),
-                found: false,
-            },
+            Some(found) if found.is_file() => SetupRow::found(&found),
+            _ => SetupRow::missing("Mixxx isn't installed", None),
         }
     }
     fn files(&self, path: Option<&str>) -> Vec<PathBuf> {
-        match self.path(path) {
-            Some(db) => {
-                let wal = db.with_file_name(format!("{}-wal", db.file_name().unwrap_or_default().to_string_lossy()));
-                vec![db, wal]
-            }
-            None => vec![],
-        }
+        self.path(path).map(with_wal).unwrap_or_default()
     }
     fn open(&self, path: Option<&str>) -> Result<Box<dyn Reader>, OpenError> {
         let db = self.path(path).ok_or(OpenError::Missing)?;
-        let mut reader = MixxxReader::open(&db)?;
-        // A database that isn't Mixxx's fails here, not on the first playlist.
-        reader.playlists().map_err(|e| OpenError::Unreadable(e.to_string()))?;
-        Ok(Box::new(reader))
+        checked(MixxxReader::open(&db)?)
     }
     fn source(&self, _path: Option<&str>) -> String {
         "mixxxdb.sqlite".into()

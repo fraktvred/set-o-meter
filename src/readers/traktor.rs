@@ -4,8 +4,8 @@
 //! parsed whole when opened and kept as the raw attributes the reader needs.
 
 use super::base::{
-    home_short, sort_by_path, user_folder, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow,
-    Track, OS,
+    chosen, sort_by_path, user_folder, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track,
+    OS,
 };
 use roxmltree::Node;
 use std::collections::HashMap;
@@ -285,10 +285,10 @@ pub struct TraktorKind;
 
 impl TraktorKind {
     fn path(&self, path: Option<&str>) -> Option<PathBuf> {
-        match path {
-            Some(p) if !p.is_empty() => Some(PathBuf::from(p)),
-            _ if OS == "linux" => None,
-            _ => find_collection(&user_folder("Documents")),
+        match chosen(path) {
+            Some(p) => Some(p),
+            None if OS == "linux" => None,
+            None => find_collection(&user_folder("Documents")),
         }
     }
 }
@@ -316,15 +316,9 @@ impl Kind for TraktorKind {
         CUE_NAMES
     }
     fn setup_row(&self, path: Option<&str>) -> SetupRow {
-        let row = |status: &str, path: String, found| SetupRow {
-            status: status.into(),
-            path,
-            found,
-        };
         match self.path(path) {
-            Some(found) if found.is_file() => row("found", home_short(&found), true),
-            _ if OS == "linux" => row("not on Linux", "Choose a collection.nml from Traktor".into(), false),
-            _ => row("not found", "Traktor isn't installed".into(), false),
+            Some(found) if found.is_file() => SetupRow::found(&found),
+            _ => SetupRow::missing("Traktor isn't installed", Some("Choose a collection.nml from Traktor")),
         }
     }
     fn files(&self, path: Option<&str>) -> Vec<PathBuf> {

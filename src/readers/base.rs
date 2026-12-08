@@ -282,6 +282,50 @@ pub struct SetupRow {
     pub found: bool,
 }
 
+impl SetupRow {
+    /// The library is there; `at` is shown with ~ for the home folder.
+    pub fn found(at: &Path) -> Self {
+        SetupRow {
+            status: "found".into(),
+            path: home_short(at),
+            found: true,
+        }
+    }
+
+    /// Not where its program keeps it. `on_linux` is what to choose instead on Linux, where the program has no version
+    /// (None: it has one, so "not found" there too).
+    pub fn missing(not_installed: &str, on_linux: Option<&str>) -> Self {
+        let (status, path) = match on_linux {
+            Some(hint) if OS == "linux" => ("not on Linux", hint),
+            _ => ("not found", not_installed),
+        };
+        SetupRow {
+            status: status.into(),
+            path: path.into(),
+            found: false,
+        }
+    }
+}
+
+/// The file the user chose for a library, if any; an empty path counts as none.
+pub fn chosen(path: Option<&str>) -> Option<PathBuf> {
+    path.filter(|p| !p.is_empty()).map(PathBuf::from)
+}
+
+/// A SQLite database and its write-ahead file, which the program writes first and folds into the database later:
+/// the watcher watches both.
+pub fn with_wal(db: PathBuf) -> Vec<PathBuf> {
+    let wal = db.with_file_name(format!("{}-wal", db.file_name().unwrap_or_default().to_string_lossy()));
+    vec![db, wal]
+}
+
+/// A just-opened reader, checked by listing its playlists once: a file that isn't the program's library (or one it
+/// can't decrypt) fails at open, as the "can't read" screen, not on the first playlist.
+pub fn checked(mut reader: impl Reader + 'static) -> Result<Box<dyn Reader>, OpenError> {
+    reader.playlists().map_err(|e| OpenError::Unreadable(e.to_string()))?;
+    Ok(Box::new(reader))
+}
+
 /// The file dialog's filter when the user points to a library's file.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FileFilter {
@@ -340,5 +384,69 @@ pub trait Kind: Send + Sync {
             Some(name) => name.to_string_lossy().into_owned(),
             None => "library".into(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_chosen_path_is_none() {
+        assert_eq!(chosen(Some("")), None);
+        assert_eq!(chosen(None), None);
+        assert_eq!(chosen(Some("m.db")), Some(PathBuf::from("m.db")));
+    }
+
+    #[test]
+    fn a_database_is_watched_with_its_write_ahead_file() {
+        let folder = Path::new("Library");
+        assert_eq!(
+            with_wal(folder.join("master.db")),
+            [folder.join("master.db"), folder.join("master.db-wal")]
+        );
+    }
+
+    #[test]
+    fn a_missing_library_says_not_on_linux_only_there_and_only_with_a_hint() {
+        let row = SetupRow::missing("X isn't installed", Some("Choose a file"));
+        let want = if OS == "linux" {
+            ("not on Linux", "Choose a file")
+        } else {
+            ("not found", "X isn't installed")
+        };
+        assert_eq!(
+            (row.status.as_str(), row.path.as_str(), row.found),
+            (want.0, want.1, false)
+        );
+        let row = SetupRow::missing("X isn't installed", None);
+        assert_eq!(
+            (row.status.as_str(), row.path.as_str()),
+            ("not found", "X isn't installed")
+        );
+    }
+
+    struct Broken;
+    impl Reader for Broken {
+        fn software(&self) -> String {
+            String::new()
+        }
+        fn cue_names(&self) -> &'static [&'static str] {
+            &[]
+        }
+        fn playlists(&mut self) -> Result<Vec<Playlist>, ReadError> {
+            Err("not this program's library".into())
+        }
+        fn tracks(&mut self, _playlist_id: &str) -> Result<Vec<Track>, ReadError> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn a_reader_that_cant_list_its_playlists_fails_at_open() {
+        assert_eq!(
+            checked(Broken).err(),
+            Some(OpenError::Unreadable("not this program's library".into()))
+        );
     }
 }

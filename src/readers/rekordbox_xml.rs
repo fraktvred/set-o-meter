@@ -4,7 +4,7 @@
 //! on each read, so a malformed value fails that read, as in Python.
 
 use super::base::{
-    home_short, sort_by_path, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track,
+    chosen, sort_by_path, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -249,13 +249,9 @@ impl Kind for RekordboxXmlKind {
         CUE_NAMES
     }
     fn setup_row(&self, path: Option<&str>) -> SetupRow {
-        match path {
-            Some(path) if !path.is_empty() => SetupRow {
-                status: "found".into(),
-                path: home_short(Path::new(path)),
-                found: true,
-            },
-            _ => SetupRow {
+        match chosen(path) {
+            Some(path) => SetupRow::found(&path),
+            None => SetupRow {
                 status: "needs export".into(),
                 path: "Choose rekordbox.xml…".into(),
                 found: false,
@@ -263,15 +259,12 @@ impl Kind for RekordboxXmlKind {
         }
     }
     fn files(&self, path: Option<&str>) -> Vec<PathBuf> {
-        path.filter(|p| !p.is_empty()).map(PathBuf::from).into_iter().collect()
+        chosen(path).into_iter().collect()
     }
     fn open(&self, path: Option<&str>) -> Result<Box<dyn Reader>, OpenError> {
-        let path = match path {
-            Some(p) if !p.is_empty() && Path::new(p).is_file() => Path::new(p),
-            _ => return Err(OpenError::Missing),
-        };
+        let path = chosen(path).filter(|p| p.is_file()).ok_or(OpenError::Missing)?;
         // A parse error, or an XML that isn't a rekordbox export.
-        RekordboxXmlReader::open(path)
+        RekordboxXmlReader::open(&path)
             .map(|r| Box::new(r) as Box<dyn Reader>)
             .map_err(|e| OpenError::Unreadable(e.to_string()))
     }

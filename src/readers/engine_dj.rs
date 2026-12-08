@@ -6,8 +6,8 @@
 //! a library Engine DJ itself filled.
 
 use super::base::{
-    home_short, iso_utc, open_sqlite, sort_by_path, sql_number, sql_text, user_folder, Cue, FileFilter, Kind,
-    OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
+    checked, chosen, iso_utc, open_sqlite, sort_by_path, sql_number, sql_text, user_folder, with_wal, Cue, FileFilter,
+    Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
 };
 use rusqlite::types::ValueRef;
 use std::collections::{HashMap, HashSet};
@@ -336,10 +336,10 @@ pub struct EngineKind;
 impl EngineKind {
     fn path(&self, path: Option<&str>) -> Option<PathBuf> {
         // Engine DJ Desktop has no Linux version, but a drive prepared for Engine hardware can still be chosen there.
-        match path {
-            Some(p) if !p.is_empty() => Some(PathBuf::from(p)),
-            _ if OS == "linux" => None,
-            _ => Some(default_db()),
+        match chosen(path) {
+            Some(p) => Some(p),
+            None if OS == "linux" => None,
+            None => Some(default_db()),
         }
     }
 }
@@ -367,36 +367,20 @@ impl Kind for EngineKind {
         CUE_NAMES
     }
     fn setup_row(&self, path: Option<&str>) -> SetupRow {
-        let row = |status: &str, path: String, found| SetupRow {
-            status: status.into(),
-            path,
-            found,
-        };
         match self.path(path) {
-            Some(db) if db.is_file() => row("found", home_short(&db), true),
-            _ if OS == "linux" => row(
-                "not on Linux",
-                "Choose Engine Library/Database2/m.db on a drive".into(),
-                false,
+            Some(db) if db.is_file() => SetupRow::found(&db),
+            _ => SetupRow::missing(
+                "Engine DJ isn't installed",
+                Some("Choose Engine Library/Database2/m.db on a drive"),
             ),
-            _ => row("not found", "Engine DJ isn't installed".into(), false),
         }
     }
     fn files(&self, path: Option<&str>) -> Vec<PathBuf> {
-        match self.path(path) {
-            Some(db) => {
-                let wal = db.with_file_name(format!("{}-wal", db.file_name().unwrap_or_default().to_string_lossy()));
-                vec![db, wal]
-            }
-            None => vec![],
-        }
+        self.path(path).map(with_wal).unwrap_or_default()
     }
     fn open(&self, path: Option<&str>) -> Result<Box<dyn Reader>, OpenError> {
         let db = self.path(path).ok_or(OpenError::Missing)?;
-        let mut reader = EngineReader::open(&db)?;
-        // A database that isn't Engine's fails here, not on the first playlist.
-        reader.playlists().map_err(|e| OpenError::Unreadable(e.to_string()))?;
-        Ok(Box::new(reader))
+        checked(EngineReader::open(&db)?)
     }
     fn source(&self, _path: Option<&str>) -> String {
         "m.db".into()

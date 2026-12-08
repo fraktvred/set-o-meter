@@ -232,6 +232,10 @@ Where the Rust code goes past a plain port (2026-12-08):
   "new cues" note, each tested there without an `Api`. The per-library memory stays a JSON tree in the store, so a
   hand-edited or newer file keeps what this version doesn't know.
 - **Answers** in `api.rs` are typed structs, turned into JSON by `answer()`; their field order is the golden order.
+- **A Kind's shared parts are in `readers/base.rs`**: `chosen` (an empty saved path is none), `with_wal` (a database
+  and its `-wal`), `SetupRow::found` / `SetupRow::missing` ("not on Linux" only with a hint), `checked` (list the
+  playlists once so a wrong file fails at open). The Kind trait still takes the saved path on every call: a "located
+  library" built once would make Serato find its Setup row and connected drives on every open.
 
 ## Commits
 

@@ -12,8 +12,8 @@ use diesel::sql_types::{BigInt, Double, Nullable, Text};
 use diesel::{QueryableByName, RunQueryDsl};
 
 use super::base::{
-    home_short, iso_datetime, sort_by_path, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow,
-    Track, OS,
+    checked, chosen, iso_datetime, sort_by_path, with_wal, Cue, FileFilter, Kind, OpenError, Playlist, ReadError,
+    Reader, SetupRow, Track, OS,
 };
 use super::rekordbox_smart::{local_to_utc, where_clause};
 
@@ -404,48 +404,36 @@ impl Kind for RekordboxKind {
     fn cue_names(&self) -> &'static [&'static str] {
         CUE_NAMES
     }
+    /// Setup shows the installed rekordbox's database even when the user chose another file, as 1.x did.
     fn setup_row(&self, _path: Option<&str>) -> SetupRow {
-        let row = |status: &str, path: String, found| SetupRow {
-            status: status.into(),
-            path,
-            found,
-        };
-        if OS == "linux" {
-            return row("not on Linux", "Use an XML export from rekordbox 6 or 7".into(), false);
-        }
         match find_db() {
-            Some((path, _)) => row("found", home_short(&path), true),
-            None => row("not found", "rekordbox 6 or 7 isn't installed".into(), false),
+            Some((path, _)) => SetupRow::found(&path),
+            None => SetupRow::missing(
+                "rekordbox 6 or 7 isn't installed",
+                Some("Use an XML export from rekordbox 6 or 7"),
+            ),
         }
     }
     fn files(&self, path: Option<&str>) -> Vec<PathBuf> {
-        let db = match path {
-            Some(p) if !p.is_empty() => Some(PathBuf::from(p)),
-            _ => find_db().map(|(db, _)| db),
-        };
-        // rekordbox writes to SQLite's write-ahead file first and folds it into master.db later
-        db.map(|db| {
-            let wal = db.with_file_name(format!("{}-wal", db.file_name().unwrap_or_default().to_string_lossy()));
-            vec![db, wal]
-        })
-        .unwrap_or_default()
+        chosen(path)
+            .or_else(|| find_db().map(|(db, _)| db))
+            .map(with_wal)
+            .unwrap_or_default()
     }
     fn open(&self, path: Option<&str>) -> Result<Box<dyn Reader>, OpenError> {
-        let (db, software) = match path {
-            Some(p) if !p.is_empty() => (PathBuf::from(p), "rekordbox".to_string()),
-            _ => find_db().ok_or(OpenError::Missing)?,
+        let (db, software) = match chosen(path) {
+            Some(db) => (db, "rekordbox".to_string()),
+            None => find_db().ok_or(OpenError::Missing)?,
         };
         if !db.is_file() {
             return Err(OpenError::Missing);
         }
-        let unreadable = |e: ReadError| OpenError::Unreadable(e.to_string());
-        let mut reader = RekordboxReader::open(&db, &software, None).map_err(unreadable)?;
-        reader.playlists().map_err(unreadable)?; // decrypting happens lazily: fail here, not on the first playlist
-        Ok(Box::new(reader))
+        let reader = RekordboxReader::open(&db, &software, None).map_err(|e| OpenError::Unreadable(e.to_string()))?;
+        checked(reader) // decrypting happens lazily: the check makes it fail here
     }
     fn source(&self, path: Option<&str>) -> String {
-        match path.filter(|p| !p.is_empty()) {
-            Some(p) => Path::new(p)
+        match chosen(path) {
+            Some(p) => p
                 .file_name()
                 .map_or(String::new(), |n| n.to_string_lossy().into_owned()),
             None => "master.db".into(),
