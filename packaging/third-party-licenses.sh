@@ -24,8 +24,8 @@ crate_dir() {
 
 section "SQLCipher, compiled in through libsqlite3-sys" "$(crate_dir libsqlite3-sys)sqlcipher/LICENSE"
 section "OpenSSL, compiled in through openssl-src" "$(crate_dir openssl-src)openssl/LICENSE.txt"
-section "Inter (font)" src/set_o_meter/ui/fonts/OFL-Inter.txt
-section "Geist Mono (font)" src/set_o_meter/ui/fonts/OFL-Geist.txt
+section "Inter (font)" ui/fonts/OFL-Inter.txt
+section "Geist Mono (font)" ui/fonts/OFL-Geist.txt
 
 if [ "$(uname -s)" = Linux ]; then
   printf '\n%s\nThe AppImage: WebKitGTK, GTK and the libraries they need\n%s\n\n' "$rule" "$rule" >> "$out"

@@ -3,7 +3,7 @@
   "productName": "Set-o-meter",
   "mainBinaryName": "Set-o-meter",
   "identifier": "com.fraktvred.set-o-meter",
-  "build": { "frontendDist": "src/set_o_meter/ui" },
+  "build": { "frontendDist": "ui" },
   "app": { "withGlobalTauri": true, "windows": [] },
   "bundle": {
     "active": true,

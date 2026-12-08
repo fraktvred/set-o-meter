@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// shortcut: the page is read from the source tree, so the preview runs from a checkout only; embed it if a built app
 /// ever needs the preview.
-const UI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/set_o_meter/ui");
+const UI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 
 /// Stands in for the window's bridge: window.pywebview.api.<method>(...args) becomes POST /api/<method>.
 const SHIM: &str = "<script>
