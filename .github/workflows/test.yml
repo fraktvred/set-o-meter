@@ -7,21 +7,7 @@ on:
   pull_request:
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync
-      - run: uv run ruff format --check
-      - run: uv run ruff check
-      - run: uv run pytest
-
-  # The Rust app (Cargo.toml). rbox's vendored OpenSSL is built from source, which on Windows uses the runner's Perl.
+  # rbox's vendored OpenSSL is built from source, which on Windows uses the runner's Perl.
   rust:
     strategy:
       fail-fast: false

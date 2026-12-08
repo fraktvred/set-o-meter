@@ -1,10 +1,5 @@
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-.ruff_cache/
+# the release job stages its zip and tar.gz here
 dist/
-build/
 target/
 # Tauri writes the capability schemas here on every build
 gen/
