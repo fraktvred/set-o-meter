@@ -33,7 +33,7 @@ roxmltree = "0.21"
 # Mixxx, Engine DJ and Serato 4/5. The release on libsqlite3-sys 0.38, which rbox (rekordbox) pins, with the feature
 # rbox turns on: one SQLite in the binary, the SQLCipher one, which opens plain databases too.
 rusqlite = { version = "=0.40.2", features = ["bundled-sqlcipher-vendored-openssl"] }
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 # preserve_order: the state file and the page's answers keep their keys in the order Python's dicts gave them.
 serde_json = { version = "1", features = ["preserve_order"] }
 # The window. devtools: `--debug` opens the web inspector in a release build too. Pinned to the release spike S1

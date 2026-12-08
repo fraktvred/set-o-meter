@@ -16,6 +16,7 @@ use crate::readers::base::{FileFilter, Kind, OpenError, Playlist, Reader, Track,
 use crate::settings::{LibraryChoice, Settings};
 use crate::store::Store;
 use crate::watch::{Watcher, SETTLE};
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -112,6 +113,65 @@ fn cut_arg(value: &Value) -> Result<Option<i64>, String> {
             .map(Some)
             .ok_or_else(|| format!("cut must be a whole number, not {value}")),
     }
+}
+
+/// Answers are typed, and become JSON only on their way to the page (`answer`). Field order is the key order the
+/// golden replay checks: Python's.
+fn answer(value: impl serde::Serialize) -> ApiResult {
+    serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct ViewRow {
+    name: String,
+    start: f64,
+    end: Option<f64>,
+    why: String,
+    note: Option<&'static str>,
+    short: &'static str,
+}
+
+/// A row of the timing-notes fold-out.
+#[derive(Serialize)]
+struct NoteRow {
+    num: String,
+    name: String,
+    why: String,
+    note: &'static str,
+    short: &'static str,
+}
+
+/// Everything the main screen draws for a set end.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct View {
+    rows: Vec<ViewRow>,
+    count: usize,
+    cut: usize,
+    default_cut: usize,
+    has_marker: bool,
+    total: f64,
+    upper: f64,
+    per: f64,
+    target: f64,
+    need: Option<i64>,
+    crosses_at: Option<f64>,
+    more: i64,
+    notes: Vec<NoteRow>,
+}
+
+/// `read_playlist`'s answer: the view, then what only a fresh read knows.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistRead {
+    #[serde(flatten)]
+    view: View,
+    playlists: Value,
+    changed: Vec<usize>,
+    added: Vec<usize>,
+    line_reset: Option<String>,
+    /// The status log: (label, value) lines.
+    log: [[String; 2]; 7],
 }
 
 /// One read of the library (`Api::read`).
@@ -264,7 +324,7 @@ impl State {
     }
 
     /// Everything the main screen draws for a set end; `cut` None means the ----- default.
-    fn view(&self, cut: Option<i64>) -> ApiResult {
+    fn view(&self, cut: Option<i64>) -> View {
         let (entries, timed, timing) = engine::time_playlist(&self.tracks, &self.settings.engine(), cut);
         let target = self.settings.target();
         let est = engine::estimate(&timing, target);
@@ -272,49 +332,53 @@ impl State {
         // A row's start doesn't depend on where the set ends, so every row gets one: the page can show the times of
         // rows a drag brings into the set before this call answers. `end` (after the outgoing overlap) is in-set only.
         let everything = engine::time_set(&timed);
-        let row = |i: usize, t: &engine::Timed| {
-            json!({
-                "name": engine::display_name(&t.track),
-                "start": everything.rows[i].start,
-                "end": timing.rows.get(i).map(|r| r.end),
-                "why": t.why,
-                "note": t.note.map(Note::key),
-                "short": t.note.map_or("", Note::short),
-            })
-        };
-        let rows: Vec<Value> = timed.iter().enumerate().map(|(i, t)| row(i, t)).collect();
-        let mut notes: Vec<Value> = rows[..in_set]
+        let rows: Vec<ViewRow> = timed
             .iter()
             .enumerate()
-            .filter(|(_, r)| !r["note"].is_null())
-            .map(|(i, r)| {
-                json!({"num": (i + 1).to_string(), "name": r["name"], "why": r["why"], "note": r["note"], "short": r["short"]})
+            .map(|(i, t)| ViewRow {
+                name: engine::display_name(&t.track),
+                start: everything.rows[i].start,
+                end: timing.rows.get(i).map(|r| r.end),
+                why: t.why.clone(),
+                note: t.note.map(Note::key),
+                short: t.note.map_or("", Note::short),
             })
             .collect();
-        notes.extend(entries.ignored_markers.iter().map(|n| {
-            json!({
-                "num": "–",
-                "name": format!("Second ----- after track {n}"),
-                "why": engine::SECOND_END,
-                "note": Note::SecondEnd.key(),
-                "short": Note::SecondEnd.short(),
+        let mut notes: Vec<NoteRow> = rows[..in_set]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| {
+                Some(NoteRow {
+                    num: (i + 1).to_string(),
+                    name: r.name.clone(),
+                    why: r.why.clone(),
+                    note: r.note?,
+                    short: r.short,
+                })
             })
+            .collect();
+        notes.extend(entries.ignored_markers.iter().map(|n| NoteRow {
+            num: "–".into(),
+            name: format!("Second ----- after track {n}"),
+            why: engine::SECOND_END.into(),
+            note: Note::SecondEnd.key(),
+            short: Note::SecondEnd.short(),
         }));
-        Ok(json!({
-            "rows": rows,
-            "count": entries.tracks.len(),
-            "cut": in_set,
-            "defaultCut": entries.default_cut,
-            "hasMarker": self.tracks.iter().any(|t| engine::is_set_end(&t.title)),
-            "total": timing.total,
-            "upper": timing.upper_bound,
-            "per": timing.per_track(),
-            "target": target,
-            "need": est.need,
-            "crossesAt": est.crosses_at,
-            "more": est.more,
-            "notes": notes,
-        }))
+        View {
+            rows,
+            count: entries.tracks.len(),
+            cut: in_set,
+            default_cut: entries.default_cut,
+            has_marker: self.tracks.iter().any(|t| engine::is_set_end(&t.title)),
+            total: timing.total,
+            upper: timing.upper_bound,
+            per: timing.per_track(),
+            target,
+            need: est.need,
+            crosses_at: est.crosses_at,
+            more: est.more,
+            notes,
+        }
     }
 }
 
@@ -484,28 +548,29 @@ impl Api {
             .map_or("", |p| p.name())
             .to_string();
         let source = state.kind().source(state.library_path().as_deref());
-        let mut view = state.view(cut)?;
-        let v = view.as_object_mut().expect("view() answers an object");
-        v.insert("playlists".into(), playlists_json(&snap.playlists));
-        v.insert("changed".into(), json!(changed));
-        v.insert("added".into(), json!(added));
-        v.insert("lineReset".into(), json!(reset));
-        let set_ends = if v["hasMarker"] == true {
-            format!("after {}", v["defaultCut"])
+        let view = state.view(cut);
+        let set_ends = if view.has_marker {
+            format!("after {}", view.default_cut)
         } else {
             "at the end".into()
         };
-        let log = json!([
-            ["library", snap.software],
-            [source, "open"],
-            ["playlist", name],
-            ["tracks", v["count"].to_string()],
-            ["timing notes", v["notes"].as_array().map_or(0, Vec::len).to_string()],
-            ["set ends", set_ends],
-            ["total", engine::fmt(v["total"].as_f64().unwrap_or(0.0))],
-        ]);
-        v.insert("log".into(), log);
-        Ok(view)
+        let log = [
+            ["library".into(), snap.software],
+            [source, "open".into()],
+            ["playlist".into(), name],
+            ["tracks".into(), view.count.to_string()],
+            ["timing notes".into(), view.notes.len().to_string()],
+            ["set ends".into(), set_ends],
+            ["total".into(), engine::fmt(view.total)],
+        ];
+        answer(PlaylistRead {
+            view,
+            playlists: playlists_json(&snap.playlists),
+            changed,
+            added,
+            line_reset: reset,
+            log,
+        })
     }
 
     // --- the set-end line --------------------------------------------------------------------------------------------
@@ -574,7 +639,7 @@ impl Api {
     }
 
     pub fn view(&self, cut: Option<i64>) -> ApiResult {
-        self.lock().view(cut)
+        answer(self.lock().view(cut))
     }
 
     /// Copy the set's tracklist and return how many lines it has.
