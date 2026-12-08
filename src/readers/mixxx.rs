@@ -4,8 +4,8 @@
 //! `res/schema.xml`, `src/library/dao/cuedao.cpp`, `src/track/cue.cpp`, `src/util/cmdlineargs.cpp`.
 
 use super::base::{
-    checked, chosen, iso_utc, open_sqlite, sort_by_path, sql_number, sql_text, with_wal, Cue, FileFilter, Kind,
-    OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
+    checked, chosen, iso_utc, open_sqlite, sort_by_path, sort_cues, sql_number, sql_text, with_wal, Cue, FileFilter,
+    Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
 };
 use rusqlite::types::ValueRef;
 use std::collections::HashMap;
@@ -175,7 +175,7 @@ impl Reader for MixxxReader {
             .into_iter()
             .map(|(id, mut track, _)| {
                 let mut cues = by_track.get(&id).cloned().unwrap_or_default();
-                cues.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| a.name.cmp(&b.name)));
+                sort_cues(&mut cues);
                 track.cues = cues;
                 track
             })

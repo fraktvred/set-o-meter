@@ -12,8 +12,8 @@ use diesel::sql_types::{BigInt, Double, Nullable, Text};
 use diesel::{QueryableByName, RunQueryDsl};
 
 use super::base::{
-    checked, chosen, iso_datetime, sort_by_path, with_wal, Cue, FileFilter, Kind, OpenError, Playlist, ReadError,
-    Reader, SetupRow, Track, OS,
+    checked, chosen, iso_datetime, sort_by_path, sort_cues, with_wal, Cue, FileFilter, Kind, OpenError, Playlist,
+    ReadError, Reader, SetupRow, Track, OS,
 };
 use super::rekordbox_smart::{local_to_utc, where_clause};
 
@@ -350,7 +350,7 @@ impl Reader for RekordboxReader {
             .into_iter()
             .map(|c| {
                 let mut own = cues.get(&c.id).cloned().unwrap_or_default();
-                own.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| a.name.cmp(&b.name)));
+                sort_cues(&mut own);
                 Track {
                     title: c.title.unwrap_or_default(),
                     artist: c.artist.unwrap_or_default(),

@@ -6,8 +6,8 @@
 //! a library Engine DJ itself filled.
 
 use super::base::{
-    checked, chosen, iso_utc, open_sqlite, sort_by_path, sql_number, sql_text, user_folder, with_wal, Cue, FileFilter,
-    Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
+    checked, chosen, iso_utc, open_sqlite, sort_by_path, sort_cues, sql_number, sql_text, user_folder, with_wal, Cue,
+    FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
 };
 use rusqlite::types::ValueRef;
 use std::collections::{HashMap, HashSet};
@@ -317,7 +317,7 @@ impl Reader for EngineReader {
                 });
                 // a damaged blob: the track plays as one without cues, with its timing note
                 let mut cues = cues.unwrap_or_default();
-                cues.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| a.name.cmp(&b.name)));
+                sort_cues(&mut cues);
                 Track { cues, ..t.clone() }
             })
             .collect())

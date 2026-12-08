@@ -32,7 +32,13 @@ impl Cue {
     }
 }
 
-/// `PartialEq` is what `Api::check` compares two reads with, so readers return cues sorted by time.
+/// The one order of a track's cues: by time, then by name. Every reader sorts with it, so two reads of an unchanged
+/// track compare equal however the library stores them.
+pub fn sort_cues(cues: &mut [Cue]) {
+    cues.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| a.name.cmp(&b.name)));
+}
+
+/// `PartialEq` is what `Api::check` compares two reads with, so readers return cues in `sort_cues` order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Track {
     pub title: String,

@@ -17,8 +17,8 @@ use std::time::UNIX_EPOCH;
 
 use super::audio_length::audio_length;
 use super::base::{
-    checked, chosen, sort_by_path, user_folder, with_wal, Cue, FileFilter, Kind, OpenError, Playlist, ReadError,
-    Reader, SetupRow, Track, OS,
+    checked, chosen, sort_by_path, sort_cues, user_folder, with_wal, Cue, FileFilter, Kind, OpenError, Playlist,
+    ReadError, Reader, SetupRow, Track, OS,
 };
 use super::serato_db::{master_db, SeratoDbReader};
 use super::serato_tags::hot_cues;
@@ -348,7 +348,7 @@ pub(crate) fn file_cues(file: &Path) -> Vec<Cue> {
         .filter(|&(i, _)| i < 8)
         .map(|(i, at)| Cue::new(format!("Hot cue {}", i + 1), at, false))
         .collect();
-    cues.sort_by(|a, b| a.at.total_cmp(&b.at));
+    sort_cues(&mut cues);
     cues
 }
 

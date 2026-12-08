@@ -4,7 +4,7 @@
 //! on each read, so a malformed value fails that read, as in Python.
 
 use super::base::{
-    chosen, sort_by_path, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track,
+    chosen, sort_by_path, sort_cues, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -58,7 +58,7 @@ impl RawTrack {
                 ));
             }
         }
-        cues.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| a.name.cmp(&b.name)));
+        sort_cues(&mut cues);
         let text = |name| self.get(name).unwrap_or("").to_string();
         // The file's location, not TrackID: it is the one thing sure to stay the same in the next export.
         let id = match self.get("Location") {

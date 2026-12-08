@@ -4,8 +4,8 @@
 //! parsed whole when opened and kept as the raw attributes the reader needs.
 
 use super::base::{
-    chosen, sort_by_path, user_folder, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track,
-    OS,
+    chosen, sort_by_path, sort_cues, user_folder, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader,
+    SetupRow, Track, OS,
 };
 use roxmltree::Node;
 use std::collections::HashMap;
@@ -142,7 +142,7 @@ impl RawEntry {
 
     fn track(&self) -> Track {
         let mut cues = self.cues();
-        cues.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| a.name.cmp(&b.name)));
+        sort_cues(&mut cues);
         Track {
             title: self.title.clone(),
             artist: self.artist.clone(),
