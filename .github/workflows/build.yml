@@ -63,15 +63,18 @@ jobs:
         run: |
           cargo install cargo-about --version 0.9.3 --locked --features cli
           packaging/third-party-licenses.sh THIRD-PARTY-LICENSES.txt
-      # rbox's vendored OpenSSL is built from source, which on Windows uses the runner's Perl
-      - name: Build
+      - name: Build (macOS, Linux)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
-          case "${{ runner.os }}" in
-            macOS) cargo tauri build --ci --bundles app ;;
-            Linux) cargo tauri build --ci --bundles appimage --config packaging/tauri-appimage.json ;;
-            Windows) cargo tauri build --ci --no-bundle ;;
-          esac
+          if [ "${{ runner.os }}" = macOS ]; then cargo tauri build --ci --bundles app
+          else cargo tauri build --ci --bundles appimage --config packaging/tauri-appimage.json; fi
+      # rbox's vendored OpenSSL is built from source with the runner's Strawberry Perl, which PowerShell finds first;
+      # under Git Bash, Git's own Perl configured OpenSSL for VMS and the build failed
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cargo tauri build --ci --no-bundle
       - name: Check (macOS, Linux)
         if: runner.os != 'Windows'
         shell: bash
