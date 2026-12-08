@@ -10,9 +10,10 @@
 //! the track when the playlist is reordered.
 
 use crate::demo::DemoKind;
-use crate::engine::{self, CueMode, Note, TempoMode};
+use crate::engine::{self, Note};
 use crate::libraries;
 use crate::readers::base::{FileFilter, Kind, OpenError, Playlist, Reader, Track, ALL_FILES, OS};
+use crate::settings::{LibraryChoice, Settings};
 use crate::store::Store;
 use crate::watch::{Watcher, SETTLE};
 use serde_json::{json, Map, Value};
@@ -47,78 +48,6 @@ pub trait Shell: Send + Sync {
 pub struct NoShell;
 impl Shell for NoShell {}
 
-/// The settings and their defaults, in the order the page and the state file have always had them.
-fn defaults() -> Map<String, Value> {
-    let Value::Object(map) = json!({
-        "library": null, // {"id": ..., "path": ...}
-        "mode": "fade",
-        "cueMap": ["Hot cue A", "Hot cue B", "Hot cue C", "Hot cue D"],
-        "fadeBars": 16,
-        "overlapBars": 32,
-        "fallbackFade": 30,
-        "tempo": "original",
-        "fixedBpm": 128,
-        "shiftPercent": 3,
-        "target": 60,
-        "numbered": false,
-        "startupSequence": true,
-        "onTop": false, // the window floats above other apps, e.g. above rekordbox while building the set
-        "playlistSort": "recent", // the picker's order: name, recent (track list last changed) or library (sidebar)
-        "setupDone": false, // set when Setup's last step reads the library; until then every launch opens Setup
-    }) else {
-        unreachable!("a JSON object literal")
-    };
-    map
-}
-
-fn choices(key: &str) -> Option<&'static [&'static str]> {
-    match key {
-        "mode" => Some(&["fade", "startEnd", "none"]),
-        "tempo" => Some(&["original", "fixed", "shift"]),
-        "playlistSort" => Some(&["name", "recent", "library"]),
-        _ => None,
-    }
-}
-
-/// For the saved file, which a person may have edited: a bad value falls back to its default.
-pub fn valid_setting(key: &str, value: &Value, default: &Value) -> bool {
-    if key == "library" {
-        return value.is_null() || value["id"].is_string();
-    }
-    if let Some(allowed) = choices(key) {
-        return value.as_str().is_some_and(|v| allowed.contains(&v));
-    }
-    if key == "cueMap" {
-        return value
-            .as_array()
-            .is_some_and(|v| v.len() == 4 && v.iter().all(Value::is_string));
-    }
-    if default.is_boolean() {
-        return value.is_boolean();
-    }
-    value.is_number()
-}
-
-/// Python's `float(x)` on a saved or sent setting (a bool counts as 0 or 1, as there).
-fn number(value: &Value, key: &str) -> Result<f64, String> {
-    match value {
-        Value::Bool(b) => Ok(f64::from(u8::from(*b))),
-        _ => value.as_f64().ok_or_else(|| format!("{key} is not a number")),
-    }
-}
-
-/// Python's truthiness, for `bool(changes["onTop"])` and `bool(settings["numbered"])`.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64() != Some(0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
-}
-
 /// Python's `str(x)` on a saved line's name: a hand-edited file may hold anything there.
 fn py_str(value: &Value) -> String {
     match value {
@@ -128,38 +57,6 @@ fn py_str(value: &Value) -> String {
         Value::Bool(false) => "False".into(),
         other => other.to_string(),
     }
-}
-
-pub fn engine_settings(s: &Map<String, Value>) -> Result<engine::Settings, String> {
-    let mode = match s["mode"].as_str() {
-        Some("fade") => CueMode::Fade,
-        Some("startEnd") => CueMode::StartEnd,
-        Some("none") => CueMode::None,
-        _ => return Err(format!("unknown cue mode {}", s["mode"])),
-    };
-    let tempo = match s["tempo"].as_str() {
-        Some("original") => TempoMode::Original,
-        Some("fixed") => TempoMode::Fixed,
-        Some("shift") => TempoMode::Shift,
-        _ => return Err(format!("unknown tempo {}", s["tempo"])),
-    };
-    let names: Vec<String> = s["cueMap"]
-        .as_array()
-        .map(|v| v.iter().filter_map(|n| n.as_str().map(String::from)).collect())
-        .unwrap_or_default();
-    let cue_map: [String; 4] = names
-        .try_into()
-        .map_err(|_| "cueMap needs four cue names".to_string())?;
-    Ok(engine::Settings {
-        mode,
-        cue_map,
-        fade_bars: number(&s["fadeBars"], "fadeBars")?,
-        overlap_bars: number(&s["overlapBars"], "overlapBars")?,
-        fallback_fade: number(&s["fallbackFade"], "fallbackFade")?,
-        tempo,
-        fixed_bpm: number(&s["fixedBpm"], "fixedBpm")?,
-        shift_percent: number(&s["shiftPercent"], "shiftPercent")?,
-    })
 }
 
 fn playlist_json(p: &Playlist) -> Value {
@@ -248,7 +145,7 @@ pub type KindLookup = Arc<dyn Fn(&str) -> Box<dyn Kind> + Send + Sync>;
 struct State {
     kinds: KindLookup,
     store: Store,
-    settings: Map<String, Value>,
+    settings: Settings,
     /// The shown playlist as last read: `check` compares a new read against it.
     tracks: Vec<Track>,
     playlist_id: Option<String>,
@@ -260,36 +157,29 @@ struct State {
 }
 
 impl State {
-    fn library(&self) -> &Value {
-        &self.settings["library"]
-    }
-
     fn library_path(&self) -> Option<String> {
-        self.library()["path"].as_str().map(String::from)
+        self.settings.library_path().map(String::from)
     }
 
     fn library_key(&self) -> String {
-        let lib = self.library();
         format!(
             "{}:{}",
-            lib["id"].as_str().unwrap_or(""),
-            lib["path"].as_str().unwrap_or("")
+            self.settings.library_id(),
+            self.settings.library_path().unwrap_or("")
         )
     }
 
     fn kind(&self) -> Box<dyn Kind> {
-        (self.kinds)(self.library()["id"].as_str().unwrap_or(""))
+        (self.kinds)(self.settings.library_id())
     }
 
     /// Each program names its cue slots its own way ("Hot cue A" in rekordbox, "Intro start" in Mixxx). A map naming
     /// slots the chosen library lacks would time every track as cueless, so it becomes the library's default.
     fn fit_cue_map(&mut self) {
         let names = self.kind().cue_names();
-        let fits = self.settings["cueMap"]
-            .as_array()
-            .is_some_and(|map| map.iter().all(|n| n.as_str().is_some_and(|n| names.contains(&n))));
+        let fits = self.settings.cue_map.iter().all(|n| names.contains(&n.as_str()));
         if !names.is_empty() && !fits {
-            self.settings.insert("cueMap".into(), json!(names[..4]));
+            self.settings.cue_map = std::array::from_fn(|i| names[i].to_string());
         }
     }
 
@@ -375,9 +265,8 @@ impl State {
 
     /// Everything the main screen draws for a set end; `cut` None means the ----- default.
     fn view(&self, cut: Option<i64>) -> ApiResult {
-        let s = &self.settings;
-        let (entries, timed, timing) = engine::time_playlist(&self.tracks, &engine_settings(s)?, cut);
-        let target = number(&s["target"], "target")?;
+        let (entries, timed, timing) = engine::time_playlist(&self.tracks, &self.settings.engine(), cut);
+        let target = self.settings.target();
         let est = engine::estimate(&timing, target);
         let in_set = timing.rows.len();
         // A row's start doesn't depend on where the set ends, so every row gets one: the page can show the times of
@@ -445,16 +334,13 @@ impl Api {
     /// As `new`, with library ids looked up by `kinds`: the tests' seam for an invented library they edit.
     pub fn with_kinds(demo: bool, store_path: Option<PathBuf>, shell: Box<dyn Shell>, kinds: KindLookup) -> Arc<Self> {
         let mut store = Store::new(store_path);
-        let saved = store.section("settings").clone();
-        let mut settings = defaults();
-        for (key, value) in settings.iter_mut() {
-            if let Some(v) = saved.get(key).filter(|v| valid_setting(key, v, value)) {
-                *value = v.clone();
-            }
-        }
+        let mut settings = Settings::load(store.section("settings"));
         if demo {
-            settings.insert("library".into(), json!({"id": DemoKind::ID, "path": null}));
-            settings.insert("setupDone".into(), json!(true));
+            settings.library = Some(LibraryChoice {
+                id: DemoKind::ID.into(),
+                path: None,
+            });
+            settings.setup_done = true;
         }
         let mut state = State {
             kinds,
@@ -479,8 +365,7 @@ impl Api {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The saved settings, as the page gets them.
-    pub fn settings(&self) -> Map<String, Value> {
+    pub fn settings(&self) -> Settings {
         self.lock().settings.clone()
     }
 
@@ -489,31 +374,29 @@ impl Api {
     /// What the page needs to draw its first screen.
     pub fn start(&self) -> ApiResult {
         let state = self.lock();
-        Ok(json!({"os": OS, "settings": state.settings, "libraries": libraries::available(state.library())}))
+        let libraries = libraries::available(state.settings.library.as_ref());
+        Ok(json!({"os": OS, "settings": state.settings.to_json(), "libraries": libraries}))
     }
 
     pub fn libraries(&self) -> ApiResult {
-        Ok(Value::Array(libraries::available(self.lock().library())))
+        Ok(Value::Array(libraries::available(
+            self.lock().settings.library.as_ref(),
+        )))
     }
 
+    /// Only this writes the file's settings section: until the first change, a file keeps the section it had.
     pub fn save_settings(&self, changes: &Value) -> ApiResult {
         let changes = changes.as_object().ok_or("settings must be an object")?;
         let mut state = self.lock();
-        let mut unknown: Vec<&String> = changes.keys().filter(|k| !state.settings.contains_key(*k)).collect();
-        if !unknown.is_empty() {
-            unknown.sort();
-            return Err(format!("unknown settings: {unknown:?}"));
-        }
-        for (key, value) in changes {
-            state.settings.insert(key.clone(), value.clone());
-        }
+        state.settings.apply(changes)?;
         state.fit_cue_map();
-        let settings = Value::Object(state.settings.clone());
+        let settings = state.settings.to_json();
         state.store.data.insert("settings".into(), settings.clone());
         state.save()?;
+        let on_top = state.settings.on_top;
         drop(state);
-        if let Some(on) = changes.get("onTop") {
-            self.shell.set_on_top(truthy(on));
+        if changes.contains_key("onTop") {
+            self.shell.set_on_top(on_top);
         }
         Ok(settings)
     }
@@ -697,8 +580,8 @@ impl Api {
     /// Copy the set's tracklist and return how many lines it has.
     pub fn copy_tracklist(&self, cut: Option<i64>) -> ApiResult {
         let state = self.lock();
-        let (_, _, timing) = engine::time_playlist(&state.tracks, &engine_settings(&state.settings)?, cut);
-        let text = engine::tracklist(&timing, truthy(&state.settings["numbered"]));
+        let (_, _, timing) = engine::time_playlist(&state.tracks, &state.settings.engine(), cut);
+        let text = engine::tracklist(&timing, state.settings.numbered);
         drop(state);
         self.shell.copy(&text)?;
         Ok(json!(timing.rows.len()))

@@ -222,6 +222,13 @@ above this repo (user, 2026-12-07). On that branch, and only there, these rules 
 - From the commit that adds rbox, the app on this branch is GPL-3.0-only (rbox is); `main` stays MIT.
 - `test.yml` runs on every push, `rust` included.
 
+Where the Rust code goes past a plain port (2026-12-08):
+
+- **Settings are typed** (`settings.rs`): each setting's rule lives once in `Settings::set`. Loading the file is
+  lenient (a bad value keeps its default); `save_settings` is strict: an unknown key or a bad value refuses the whole
+  change, where 1.x saved anything the page sent. Numbers stay `serde_json::Number`, so 90 stays 90 in the file and
+  answers. Only `save_settings` writes the file's settings section.
+
 ## Commits
 
 Several Claude sessions may work in this checkout at once. A commit takes only your own work, and nothing you do

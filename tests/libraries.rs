@@ -5,6 +5,7 @@
 use serde_json::json;
 use set_o_meter::libraries;
 use set_o_meter::readers::base::{OpenError, ALL_FILES};
+use set_o_meter::settings::LibraryChoice;
 use std::path::PathBuf;
 
 #[test]
@@ -32,7 +33,11 @@ fn every_kind_answers_for_itself() {
 
 #[test]
 fn setup_lists_every_kind_but_the_demo_and_shows_a_picked_file() {
-    let rows = libraries::available(&json!({"id": "rekordboxXml", "path": "/invented/rekordbox.xml"}));
+    let chosen = LibraryChoice {
+        id: "rekordboxXml".into(),
+        path: Some("/invented/rekordbox.xml".into()),
+    };
+    let rows = libraries::available(Some(&chosen));
     let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
     let kinds: Vec<String> = libraries::setup().iter().map(|k| k.id().to_string()).collect();
     assert_eq!(ids, kinds);

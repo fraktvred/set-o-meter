@@ -10,6 +10,7 @@ use crate::readers::{
     engine_dj::EngineKind, mixxx::MixxxKind, rekordbox::RekordboxKind, rekordbox_xml::RekordboxXmlKind,
     serato::SeratoKind, traktor::TraktorKind,
 };
+use crate::settings::LibraryChoice;
 use serde_json::{json, Value};
 
 /// Setup's list, in Setup's order.
@@ -44,16 +45,12 @@ pub fn kind(lib_id: &str) -> Box<dyn Kind> {
         .unwrap_or_else(|| Box::new(Unknown(lib_id.into())))
 }
 
-/// Setup's library list. `chosen` is the saved {id, path}, so a picked file shows its path.
-pub fn available(chosen: &Value) -> Vec<Value> {
+/// Setup's library list. `chosen` is the saved library, so a picked file shows its path.
+pub fn available(chosen: Option<&LibraryChoice>) -> Vec<Value> {
     setup()
         .iter()
         .map(|k| {
-            let path = if chosen["id"].as_str() == Some(k.id()) {
-                chosen["path"].as_str()
-            } else {
-                None
-            };
+            let path = chosen.filter(|c| c.id == k.id()).and_then(|c| c.path.as_deref());
             let row = k.setup_row(path);
             json!({
                 "id": k.id(),

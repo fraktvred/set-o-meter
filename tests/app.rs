@@ -164,7 +164,11 @@ fn fake(name: &str, titles: &[&'static str]) -> (Arc<Api>, Shared, PathBuf, Kind
 #[test]
 fn settings_survive_a_restart_and_a_broken_file_starts_over() {
     let path = scratch("restart");
-    let fresh = |path: &PathBuf| Api::new(false, Some(path.clone()), Box::new(NoShell)).settings();
+    let fresh = |path: &PathBuf| {
+        Api::new(false, Some(path.clone()), Box::new(NoShell))
+            .settings()
+            .to_json()
+    };
     Api::new(false, Some(path.clone()), Box::new(NoShell))
         .save_settings(&json!({"target": 90, "mode": "none"}))
         .unwrap();
@@ -175,7 +179,10 @@ fn settings_survive_a_restart_and_a_broken_file_starts_over() {
         (&json!(60), &json!("fade"))
     );
     std::fs::write(&path, "not json").unwrap();
-    assert_eq!(fresh(&path), Api::new(false, None, Box::new(NoShell)).settings());
+    assert_eq!(
+        fresh(&path),
+        Api::new(false, None, Box::new(NoShell)).settings().to_json()
+    );
 }
 
 #[test]
@@ -246,11 +253,11 @@ fn switching_library_resets_a_cue_map_naming_slots_it_lacks() {
     let own = json!(["Hot cue A", "Hot cue C", "Hot cue B", "Hot cue H"]);
     api.save_settings(&json!({"library": {"id": "rekordbox", "path": null}, "cueMap": own}))
         .unwrap();
-    assert_eq!(api.settings()["cueMap"], own); // the user's own map stays
+    assert_eq!(api.settings().to_json()["cueMap"], own); // the user's own map stays
     api.save_settings(&json!({"library": {"id": "mixxx", "path": null}}))
         .unwrap();
     assert_eq!(
-        api.settings()["cueMap"],
+        api.settings().to_json()["cueMap"],
         json!(["Intro start", "Intro end", "Outro start", "Outro end"])
     );
     let serato = json!(["Hot cue 1", "Hot cue 2", "Hot cue 7", "Hot cue 8"]);
@@ -258,7 +265,7 @@ fn switching_library_resets_a_cue_map_naming_slots_it_lacks() {
         .unwrap();
     api.save_settings(&json!({"library": {"id": "engine", "path": null}}))
         .unwrap(); // Engine names slots as Serato
-    assert_eq!(api.settings()["cueMap"], serato);
+    assert_eq!(api.settings().to_json()["cueMap"], serato);
     std::fs::write(
         &path,
         r#"{"settings": {"library": {"id": "traktor"}, "cueMap": ["Hot cue A", "Hot cue B", "Hot cue C", "Hot cue D"]}}"#,
@@ -266,7 +273,7 @@ fn switching_library_resets_a_cue_map_naming_slots_it_lacks() {
     .unwrap();
     let reopened = Api::new(false, Some(path), Box::new(NoShell));
     assert_eq!(
-        reopened.settings()["cueMap"],
+        reopened.settings().to_json()["cueMap"],
         json!(["Hot cue 1", "Hot cue 2", "Hot cue 3", "Hot cue 4"])
     );
 }

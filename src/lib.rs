@@ -7,5 +7,6 @@ pub mod engine;
 pub mod libraries;
 pub mod preview;
 pub mod readers;
+pub mod settings;
 pub mod store;
 pub mod watch;

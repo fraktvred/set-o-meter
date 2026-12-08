@@ -162,7 +162,7 @@ fn run(demo: bool, debug: bool) {
             // the demo never saves
             let store = if demo { None } else { Some(default_path()) };
             let api = Api::new(demo, store, Box::new(Window(app.handle().clone())));
-            let on_top = api.start()?["settings"]["onTop"].as_bool().unwrap_or(false);
+            let on_top = api.settings().on_top;
             app.manage(api);
             let mut script = format!("{SHIM}{CUSTOMIZE}");
             if !debug {
