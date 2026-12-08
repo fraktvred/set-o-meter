@@ -8,7 +8,7 @@ Reads your DJ library and times the playlist with every transition overlapped, s
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-555?style=flat-square)](#-download)
-[![Python](https://img.shields.io/badge/python-3.12-470ff4?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
+[![Rust](https://img.shields.io/badge/rust-Tauri%202-470ff4?style=flat-square&logo=rust&logoColor=white)](https://tauri.app)
 [![Tests](https://img.shields.io/github/actions/workflow/status/fraktvred/set-o-meter/test.yml?style=flat-square&label=tests)](https://github.com/fraktvred/set-o-meter/actions/workflows/test.yml)
 
 [Features](#-features) · [Download](#-download) · [How a set is timed](#%EF%B8%8F-how-a-set-is-timed) · [Run from source](#%EF%B8%8F-run-from-source) · [FAQ](#-faq)
@@ -48,7 +48,7 @@ From the [latest release](https://github.com/fraktvred/set-o-meter/releases/late
 |---|---|
 | macOS (Apple Silicon) | `set-o-meter-<version>-macos-arm64.dmg`: drag Set-o-meter to Applications |
 | Windows (x64) | `set-o-meter-<version>-windows-x64.zip`: unzip, run `Set-o-meter.exe` |
-| Linux (x64) | `set-o-meter-<version>-linux-x64.AppImage`, or the `.tar.gz` |
+| Linux (x64) | `set-o-meter-<version>-linux-x64.AppImage`, or the `.tar.gz` (needs WebKitGTK 4.1 installed) |
 
 The Mac app is not notarised, so the first open asks once: allow it under **System Settings › Privacy & Security › Open Anyway**. Or install from the terminal, with no question asked:
 
@@ -71,13 +71,13 @@ A track whose cues are missing or out of order plays whole with short fades, and
 ## 🛠️ Run from source
 
 ```sh
-uv run set-o-meter          # your library (Python 3.12 and uv)
-uv run set-o-meter --demo   # an invented one
-uv run pytest
-uv run ruff format && uv run ruff check
+cargo run                   # your library (Rust, stable)
+cargo run -- --demo         # an invented one
+cargo test
+cargo fmt && cargo clippy --all-targets
 ```
 
-On Linux the window runs on Qt (PySide6), which `uv` installs.
+On Linux the window draws with the system's web engine: install WebKitGTK 4.1 first (on Debian and Ubuntu, `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`). On Windows, building rekordbox's decryption library needs Perl (Strawberry Perl).
 
 Built with AI agents, steered and tried by hand.
 

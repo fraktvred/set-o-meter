@@ -1,2 +1,2 @@
-# The same line length as the Python code had (ruff, 120).
+# 120, the line length the 1.x Python code had.
 max_width = 120

@@ -1,5 +1,5 @@
-//! Set-o-meter: how long a DJ playlist plays as a mixed set. Each module ports the Python module of the same name in
-//! `src/set_o_meter/` until the cutover; `settings` and `line` hold rules that app.py keeps inside its `Api`.
+//! Set-o-meter: how long a DJ playlist plays as a mixed set. Each module ports the 1.x Python module of the same name
+//! (in git history; a module doc's "(watch.py)" names it); `settings` and `line` hold rules 1.x kept in its `Api`.
 
 pub mod api;
 pub mod demo;

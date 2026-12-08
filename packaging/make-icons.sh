@@ -1,8 +1,8 @@
 #!/bin/sh
 # Renders the logo (.github/readme/logo.svg) into the app icons, 1024 px with see-through corners: icon.png fills the
 # square (the Windows .exe, Linux), icon-macos.png sits in Apple's template (the logo's 824 px rounded square in 1024,
-# with a shadow). Needs Google Chrome. Run after changing the logo and commit both PNGs; the release builds use them
-# as they are, and PyInstaller turns them into .ico / .icns.
+# with a shadow). Needs Google Chrome. Run after changing the logo and commit both PNGs, then remake icons/ from them
+# with `cargo tauri icon` (the release skill says how).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 logo="$here/../.github/readme/logo.svg"

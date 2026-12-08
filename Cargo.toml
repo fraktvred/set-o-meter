@@ -1,5 +1,5 @@
-# Set-o-meter 2, the Rust port of the Python app in src/set_o_meter/ (docs: CLAUDE.md, "The Rust rewrite"). The modules
-# are named after the Python files they port, so old and new can be read side by side until the cutover.
+# Set-o-meter 2, ported from the 1.x Python app (in git history; docs: CLAUDE.md). The modules keep the names of the
+# Python files they port.
 [package]
 name = "set-o-meter"
 version = "2.0.0"
