@@ -1,0 +1,13 @@
+Set-o-meter bundles the software below, each under its own licence, given in full after the crates that use it.
+Set-o-meter itself is under the GNU GPL version 3 (the LICENSE file).
+
+Compiled into the program besides the crates: the C libraries SQLCipher (with SQLite, which is in the public domain)
+and OpenSSL, and the fonts Inter and Geist Mono. Their licences follow the crates'.
+{{#each licenses}}
+
+====================================================================================================
+{{name}}, for: {{#each used_by}}{{crate.name}} {{crate.version}}{{#unless @last}}, {{/unless}}{{/each}}
+====================================================================================================
+
+{{{text}}}
+{{/each}}

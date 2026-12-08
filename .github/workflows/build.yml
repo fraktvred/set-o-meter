@@ -56,13 +56,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # the release Tauri itself is pinned to in Cargo.toml
       - run: cargo install tauri-cli --version 2.13.0 --locked
+      # Every bundled licence, before the build: the AppImage carries the file (packaging/tauri-appimage.json; not a
+      # tauri.linux.conf.json, which every cargo build on Linux would read, failing without the file)
+      - name: Licences
+        shell: bash
+        run: |
+          cargo install cargo-about --version 0.9.3 --locked --features cli
+          packaging/third-party-licenses.sh THIRD-PARTY-LICENSES.txt
       # rbox's vendored OpenSSL is built from source, which on Windows uses the runner's Perl
       - name: Build
         shell: bash
         run: |
           case "${{ runner.os }}" in
             macOS) cargo tauri build --ci --bundles app ;;
-            Linux) cargo tauri build --ci --bundles appimage ;;
+            Linux) cargo tauri build --ci --bundles appimage --config packaging/tauri-appimage.json ;;
             Windows) cargo tauri build --ci --no-bundle ;;
           esac
       - name: Check (macOS, Linux)
@@ -114,19 +121,19 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "SIGN_IDENTITY=$(security find-certificate -a -Z "$keychain" | awk '/SHA-1/ { print $3; exit }')" >> "$GITHUB_ENV"
-      # Our licence travels with the app (on macOS in its Resources, before make-dmg.sh signs it). Archived here, not
-      # by upload-artifact, which drops the executable bit on macOS and Linux.
+      # Our licence and every bundled one travel with the app (on macOS in its Resources, before make-dmg.sh signs it).
+      # Archived here, not by upload-artifact, which drops the executable bit on macOS and Linux.
       - name: Package
         shell: bash
         run: |
           mkdir release
           if [ "${{ runner.os }}" = macOS ]; then
             app=target/release/bundle/macos/Set-o-meter.app
-            cp LICENSE "$app/Contents/Resources/"
+            cp LICENSE THIRD-PARTY-LICENSES.txt "$app/Contents/Resources/"
             packaging/macos/make-dmg.sh "$app" "release/$OUT.dmg"
           else
             mkdir -p dist/Set-o-meter
-            cp LICENSE dist/Set-o-meter/
+            cp LICENSE THIRD-PARTY-LICENSES.txt dist/Set-o-meter/
             if [ "${{ runner.os }}" = Windows ]; then
               cp target/release/Set-o-meter.exe dist/Set-o-meter/
               (cd dist && 7z a "../release/$OUT.zip" Set-o-meter > /dev/null)

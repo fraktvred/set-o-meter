@@ -8,6 +8,8 @@ build/
 target/
 # Tauri writes the capability schemas here on every build
 gen/
+# written by packaging/third-party-licenses.sh for a release build
+THIRD-PARTY-LICENSES.txt
 
 # Never commit a DJ library: databases, XML exports, NML collections, Serato's database and crates, keys
 *.db
