@@ -44,8 +44,9 @@ README say so. From 2.0 the app is the Rust build (GPL-3.0-only, because rbox is
 ## Licences in the builds
 
 Every build carries `LICENSE` and `THIRD-PARTY-LICENSES.txt` (beside the program; on macOS in the app's Resources,
-added before `make-dmg.sh` signs; in the AppImage through `tauri.linux.conf.json`'s resources, so the file is written
-before the build). `packaging/third-party-licenses.sh` writes it on the system the build is for: cargo-about
+added before `make-dmg.sh` signs; in the AppImage through the resources of `packaging/tauri-appimage.json`, passed with
+`--config` only to the Linux release build, so the file is written before it; a `tauri.linux.conf.json` would be read
+by every cargo build on Linux and fail without the file). `packaging/third-party-licenses.sh` writes it on the system the build is for: cargo-about
 (`packaging/about.toml`, `about.hbs`) lists every crate of that system's program grouped by licence text, build and
 dev dependencies left out; then the texts of what is compiled in without being a crate of its own: SQLCipher (from
 `libsqlite3-sys`), OpenSSL (from `openssl-src`, a build dependency), and the fonts' OFL. On Linux it adds the
