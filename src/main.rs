@@ -240,17 +240,21 @@ mod drives {
         if let Some(text) = busy(&open) {
             return tell(text);
         }
-        let all: Vec<&eject::OpenFile> = open.iter().collect();
+        // Lead with the reassurance: a file list made an idle rekordbox look busy (user, 2026-12-10).
+        let who = eject::programs(&open);
+        let (keeps, isnt) = if who.contains(" and ") {
+            ("keep", "aren't")
+        } else {
+            ("keeps", "isn't")
+        };
         let text = format!(
-            "These programs still have files open on it:\n\n{}\n\nNothing was written to it in the last {} seconds, \
-             so nothing on it is lost. A track playing from it stops.",
-            eject::describe(&all),
-            eject::IDLE.as_secs()
+            "{who} {keeps} files open on it but {isnt} using them, so it's safe to eject. Nothing on it is lost.\n\n\
+             A track from it that is still playing stops."
         );
         let go = app
             .dialog()
             .message(text)
-            .title(format!("Eject “{name}” anyway?"))
+            .title(format!("Eject “{name}”?"))
             .buttons(MessageDialogButtons::OkCancelCustom("Eject".into(), "Cancel".into()))
             .blocking_show();
         if go {

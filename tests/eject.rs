@@ -1,6 +1,6 @@
 //! The eject helper's readers of lsof and diskutil output (invented volumes and files).
 
-use set_o_meter::eject::{being_written, describe, parse_lsof, part_of_whole, OpenFile, IDLE};
+use set_o_meter::eject::{being_written, describe, parse_lsof, part_of_whole, programs, OpenFile, IDLE};
 
 fn open(program: &str, path: &str, for_writing: bool) -> OpenFile {
     OpenFile {
@@ -52,6 +52,18 @@ fn diskutil_info_names_the_whole_disk() {
     let info = "   Device Identifier:         disk4s1\n   Part of Whole:             disk4\n   Volume Name:  STICK\n";
     assert_eq!(part_of_whole(info), Some("disk4".into()));
     assert_eq!(part_of_whole("   Device Identifier: none\n"), None);
+}
+
+#[test]
+fn programs_names_each_program_once() {
+    let one = [open("DJApp", "/a", false), open("DJApp", "/b", true)];
+    assert_eq!(programs(&one), "DJApp");
+    let three = [
+        open("Finder", "/a", false),
+        open("DJApp", "/b", false),
+        open("Copier", "/c", false),
+    ];
+    assert_eq!(programs(&three), "Copier, DJApp and Finder");
 }
 
 #[test]

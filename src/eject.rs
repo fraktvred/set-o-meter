@@ -85,6 +85,17 @@ pub fn parse_lsof(out: &str) -> Vec<OpenFile> {
     files
 }
 
+/// The programs holding the files, once each: "rekordbox", "rekordbox and Finder", "a, b and c".
+pub fn programs(open: &[OpenFile]) -> String {
+    let mut names: Vec<&str> = open.iter().map(|f| f.program.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => names.concat(),
+    }
+}
+
 /// "rekordbox: track.mp3" per open file for the dialogs, at most six lines.
 pub fn describe(files: &[&OpenFile]) -> String {
     let mut lines: Vec<String> = files
