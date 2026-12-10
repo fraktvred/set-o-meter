@@ -12,6 +12,7 @@
   <span id="stripTitle">Set-o-meter</span>
   <span class="right">
     <button class="link" id="resetSize" title="Reset window size" hidden>Reset size</button>
+    <button class="link" id="drivesBtn" aria-expanded="false" hidden>Drives</button>
     <button class="link" id="openSettings" hidden>Settings</button>
     <button class="link" id="closeSettings" aria-label="Close settings" hidden><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1 1l7 7M8 1 1 8" stroke="currentColor" stroke-width="1.2"/></svg></button>
     <span class="m" id="stepLabel" style="font-size:10px" hidden></span>
@@ -114,6 +115,9 @@
   <label class="search"><svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><circle cx="4.5" cy="4.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M7.2 7.2 10 10" stroke="currentColor" stroke-width="1.2"/></svg><input aria-label="Search playlists" id="search"><span class="kbd mod">F</span></label>
   <div id="lists"></div>
 </div>
+
+<!-- Drives: eject a stick the DJ software still holds (eject.rs); a sibling of the strip, which clips -->
+<div class="picker drop" id="drives" style="top:24px;left:auto;width:220px" hidden></div>
 
 <!-- Setup (first launch) and Settings: one view, as in the design -->
 <div class="col" id="setup" style="flex:1;min-height:0" hidden>

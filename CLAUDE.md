@@ -14,7 +14,7 @@ names, small functions, comments that say why. Record every non-obvious decision
 - 2.0 is a port of the 1.x Python app (pywebview, in git history before the cutover). Module docs still name the
   Python file each one ports ("(watch.py)"); `settings.rs` and `line.rs` hold rules 1.x kept inside its `Api`.
 - The UI is plain HTML, CSS and JS with no framework (`ui/`), unchanged from 1.x, in a Tauri 2 window. Rust answers a
-  small API: libraries, playlists, read playlist, settings, the set-end line, a change check, copy tracklist. `notify`
+  small API: libraries, playlists, read playlist, settings, the set-end line, a change check, copy tracklist, drives. `notify`
   watches the library. Inter and Geist Mono are bundled locally, never loaded from the web.
 - Readers sit behind one interface (`readers/base.rs`) and return tracks with length, BPM, every cue and playlist
   order. **Readers never write to a library.**
@@ -238,15 +238,24 @@ bar markers more than as fade points.
 - **Scrollbar:** drawn by the app with `::-webkit-scrollbar`, with marks in the gutter for the set end and timing notes.
 - **Reduce motion:** with the system setting on, every animation is instant.
 - **Shortcuts:** ⌘ on macOS, Ctrl elsewhere.
-- **Drives menu (macOS only, user 2026-12-10):** rekordbox keeps tracks it once read open on a USB stick (on a deck or
-  not), so neither it nor Finder ejects the stick while rekordbox runs. The menu bar's Drives menu (`drives` in
-  `main.rs`, the logic in `eject.rs`) tries a plain `diskutil eject`; if programs hold the volume, it lists their files
-  (`lsof` on the mount point) and offers `diskutil unmount force` plus an eject, refused if a file open for writing
-  changed in the last 10 s (`IDLE`) or lsof sees no holder (another user's process). "Open for writing" alone is not
-  enough: rekordbox keeps the stick's own library (`exportLibrary.db`, `exportSyncCore.db`, SQLite in WAL mode) open
-  read-write as long as the stick is in, and writes it only when plugged in or exporting. A forced unmount still writes out what was written; only
-  readers lose their files. rekordbox 7 survived it (checked 2026-12-10). It lives in the menu bar so the page keeps
-  the agreed design. rekordbox can't be told to unload a deck: it has no scripting dictionary.
+- **Drives dropdown (user 2026-12-10):** rekordbox keeps tracks it once read open on a USB stick (on a deck or not),
+  so neither it nor the file manager ejects the stick while rekordbox runs. The strip's "Drives" (left of Settings, a
+  design change the user asked for; it replaced a macOS menu-bar menu) lists the drives (`drives`, read on each
+  open) and calls `eject_drive`, which ejects only a path `eject::drives()` lists and goes through `Shell::eject` to
+  `drives` in `main.rs`, so the preview and the tests never eject. The dialogs are native (Tauri's dialog plugin).
+  Flow (`eject.rs`): a plain eject; if refused, it finds the holders (`lsof` on the mount point) and offers a forced
+  eject, refused if a file open for writing changed in the last 10 s (`IDLE`) or lsof sees no holder (another user's
+  process, lsof missing). "Open for writing" alone is not enough: rekordbox keeps the stick's own library
+  (`exportLibrary.db`, `exportSyncCore.db`, SQLite in WAL mode) open read-write as long as the stick is in, and
+  writes it only when plugged in or exporting. A forced unmount still writes out what was written; only readers lose
+  their files. Per system: macOS `diskutil eject`, forced `diskutil unmount force` + eject (rekordbox 7 survived it,
+  checked 2026-12-10). Linux: drives under `/media`, `/run/media`; `udisksctl unmount` + `power-off`, forced
+  `sync -f` + `udisksctl unmount --force` (lazy). Windows: removable drives (`Win32_LogicalDisk` type 2 via
+  PowerShell); Explorer's Eject verb, success being the letter gone within 5 s; no lsof, so the holders go unnamed
+  and "being written" is any file on the drive changed within `IDLE` (`changed_lately`); forced is FlushFileBuffers +
+  FSCTL_DISMOUNT_VOLUME in PowerShell's C#, then the Eject verb (may need administrator rights: error 5 says so).
+  **Windows and Linux are untested by hand.** rekordbox can't be told to unload a deck: it has no scripting
+  dictionary.
 - **Windows and Linux** are written for but never run by hand; `.github/workflows/test.yml` runs the checks on all
   three. Copying goes through Tauri's clipboard plugin on every system. rekordbox has no Linux version; Traktor,
   Serato and Engine DJ neither, but a file from a drive can be chosen. On Linux the window draws with the system's

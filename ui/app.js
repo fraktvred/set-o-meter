@@ -47,6 +47,7 @@ function show(screen) {
   $('setup').hidden = screen !== 'setup';
   for (const id of ['loading', 'msg', 'set', 'empty']) $(id).hidden = id !== screen;
   $('openSettings').hidden = screen === 'setup' || screen === 'loading';
+  $('drivesBtn').hidden = $('openSettings').hidden; closeDrives();
   showResetSize(); // after openSettings: it follows its visibility
   // Setup and Settings put their close button at the strip's end, and Settings has its own Always on top switch
   $('lamp').hidden = $('status').hidden = $('pin').hidden = screen === 'setup';
@@ -437,8 +438,24 @@ async function copy() {
 
 // --- playlists ---------------------------------------------------------------------------------------------------------
 
+// --- drives ------------------------------------------------------------------------------------------------------------
+
+// Listed each time it opens, so a stick plugged in meanwhile is there; the ejecting and its dialogs are Rust's.
+async function openDrives() {
+  closePicker();
+  renderDrives(await api().drives());
+}
+function renderDrives(list) {
+  S.drives = list;
+  $('drives').innerHTML = list.map((d, i) => `<div class="mi" data-i="${i}"><span class="ellipsis">Eject “${esc(d.name)}”</span></div>`).join('')
+    || '<div class="mi" style="color:#9a948e">No drives</div>';
+  $('drives').hidden = false; $('drivesBtn').setAttribute('aria-expanded', 'true');
+}
+function closeDrives() { $('drives').hidden = true; $('drivesBtn').setAttribute('aria-expanded', 'false'); }
+
 function openPicker() {
   if (!S.playlists.length) return;
+  closeDrives();
   S.picker.open = true; $('picker').hidden = false; $('pickerBtn').setAttribute('aria-expanded', 'true');
   $('pickerBtn').style.background = '#252a34'; $('pickerBtn').style.color = '#f8f5f2';
   $('search').value = ''; renderPicker(); $('search').focus();
@@ -671,6 +688,12 @@ async function setupNext() {
 
 function wire() {
   $('openSettings').onclick = () => openSetup('settings');
+  $('drivesBtn').onclick = () => $('drives').hidden ? openDrives() : closeDrives();
+  $('drives').onclick = e => {
+    const el = e.target.closest('.mi[data-i]');
+    if (el) { closeDrives(); api().eject_drive(S.drives[+el.dataset.i].path); }
+  };
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#drives, #drivesBtn')) closeDrives(); });
   $('resetSize').onclick = () => api().reset_window_size();
   $('closeSettings').onclick = setupNext;
   $('next').onclick = setupNext;
@@ -747,6 +770,7 @@ function onKey(e) {
   if (modDown && k === 'f' && !$('pocket').hidden) { e.preventDefault(); return openPicker(); }
   if (modDown && k === 'c' && !typing && !String(getSelection())) { e.preventDefault(); return copy(); }
   if (e.key === 'Escape' && S.picker.open) { closePicker(); return $('pickerBtn').focus(); }
+  if (e.key === 'Escape' && !$('drives').hidden) return closeDrives();
   if (e.key === 'Escape' && S.setup?.mode === 'settings') return setupNext();
   if (e.key === 'Enter' && S.setup && !typing && !e.target.matches('button')) return setupNext();
 }
@@ -757,7 +781,7 @@ const FORCE = {
   updated: () => showUpdated({ changed: [4, 6], added: [] }),
   lineReset: () => { $('notice').hidden = false; $('noticeText').innerHTML = lineResetText('Driftwerk', true); },
   gone: () => showMsg('gone'), dbChanged: () => showMsg('dbChanged'), noLibrary: () => showMsg('noLibrary'),
-  picker: () => openPicker(), notesOpen: () => { S.warnOpen = true; renderWarns(); }, settings: () => openSetup('settings'),
+  picker: () => openPicker(), drives: () => renderDrives([{ name: 'DJ STICK', path: '' }, { name: 'Backup', path: '' }]), notesOpen: () => { S.warnOpen = true; renderWarns(); }, settings: () => openSetup('settings'),
   setup: () => openSetup('setup'), hover: () => setHov(2), drag: () => { S.dragging = true; setCut(S.cut + 1); },
 };
 

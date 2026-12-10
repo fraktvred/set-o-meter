@@ -9,6 +9,7 @@
 //! set-end line (line.rs says how a line is saved).
 
 use crate::demo::DemoKind;
+use crate::eject::{self, Drive};
 use crate::engine::{self, Note};
 use crate::libraries;
 use crate::line::{self, Placed};
@@ -44,6 +45,9 @@ pub trait Shell: Send + Sync {
     fn open_url(&self, _url: &str) {}
     /// Run a script in the page: the watcher's `libraryChanged()`.
     fn eval(&self, _js: &str) {}
+    /// Eject a drive, asking and telling in dialogs (`drives` in main.rs). Called without the API's lock held. The
+    /// preview and the tests never eject: the preview is an open port on the computer.
+    fn eject(&self, _drive: &Drive) {}
 }
 
 pub struct NoShell;
@@ -434,6 +438,18 @@ impl Api {
         Ok(Value::Null)
     }
 
+    /// The Drives dropdown's list (user, 2026-12-10: left of Settings), read each time it opens.
+    pub fn drives(&self) -> ApiResult {
+        answer(eject::drives())
+    }
+
+    /// Ejects one of the listed drives; any other path is refused, as it came from the page.
+    pub fn eject_drive(&self, path: &str) -> ApiResult {
+        let drive = eject::drives().into_iter().find(|d| d.path.as_os_str() == path);
+        self.shell.eject(&drive.ok_or_else(|| format!("no drive {path}"))?);
+        Ok(Value::Null)
+    }
+
     pub fn open_releases(&self) -> ApiResult {
         self.shell.open_url(RELEASES);
         Ok(Value::Null)
@@ -604,8 +620,9 @@ pub const NOT_IN_PREVIEW: [&str; 2] = ["choose_file", "open_releases"];
 /// sends them. An unknown name or a wrong number of arguments is refused, as Python's `getattr` and call would.
 pub fn dispatch(api: &Api, method: &str, args: &[Value]) -> ApiResult {
     let arity = match method {
-        "start" | "libraries" | "reset_window_size" | "open_releases" | "first_read" | "open_library" | "check" => 0,
-        "save_settings" | "choose_file" | "read_playlist" | "set_line" | "view" | "copy_tracklist" => 1,
+        "start" | "libraries" | "reset_window_size" | "open_releases" | "first_read" | "open_library" | "check"
+        | "drives" => 0,
+        "save_settings" | "choose_file" | "read_playlist" | "set_line" | "view" | "copy_tracklist" | "eject_drive" => 1,
         _ => return Err(format!("no method {method}")),
     };
     if args.len() != arity {
@@ -626,6 +643,8 @@ pub fn dispatch(api: &Api, method: &str, args: &[Value]) -> ApiResult {
         "check" => api.check(),
         "view" => api.view(cut_arg(arg)?),
         "copy_tracklist" => api.copy_tracklist(cut_arg(arg)?),
+        "drives" => api.drives(),
+        "eject_drive" => api.eject_drive(arg.as_str().ok_or("eject_drive needs a drive's path")?),
         _ => unreachable!("every name with an arity has a call"),
     }
 }
