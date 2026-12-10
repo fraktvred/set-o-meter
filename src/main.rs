@@ -152,13 +152,127 @@ fn self_check() -> Result<(), String> {
     Ok(())
 }
 
+/// The Drives menu (macOS): "Eject" for each mounted volume, forcing it past rekordbox (`eject.rs`). It sits in the
+/// menu bar, not the page, so the page keeps the agreed design (user, 2026-12-10).
+#[cfg(target_os = "macos")]
+mod drives {
+    use set_o_meter::eject;
+    use std::path::{Path, PathBuf};
+    use tauri::menu::{Menu, MenuEvent, MenuItem, Submenu};
+    use tauri::AppHandle;
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+    const EJECT: &str = "eject:";
+
+    pub fn add(app: &AppHandle) -> tauri::Result<()> {
+        use notify::Watcher as _;
+        let menu = Menu::default(app)?;
+        let drives = Submenu::new(app, "Drives", true)?;
+        // before Window and Help, where macOS puts an app's own menus
+        menu.insert(&drives, menu.items()?.len().saturating_sub(2))?;
+        app.set_menu(menu)?;
+        fill(app, &drives);
+        let (app, drives) = (app.clone(), drives.clone());
+        if let Ok(mut watcher) = notify::recommended_watcher(move |_| fill(&app, &drives)) {
+            if watcher
+                .watch(Path::new("/Volumes"), notify::RecursiveMode::NonRecursive)
+                .is_ok()
+            {
+                std::mem::forget(watcher); // mounting a drive adds a folder there; watch for the app's whole life
+            }
+        }
+        Ok(())
+    }
+
+    fn fill(app: &AppHandle, drives: &Submenu<tauri::Wry>) {
+        for item in drives.items().unwrap_or_default() {
+            let _ = drives.remove(&item);
+        }
+        let volumes = eject::volumes();
+        if volumes.is_empty() {
+            if let Ok(none) = MenuItem::new(app, "No drives", false, None::<&str>) {
+                let _ = drives.append(&none);
+            }
+        }
+        for volume in volumes {
+            let text = format!("Eject “{}”", name(&volume));
+            if let Ok(item) = MenuItem::with_id(app, format!("{EJECT}{}", volume.display()), text, true, None::<&str>) {
+                let _ = drives.append(&item);
+            }
+        }
+    }
+
+    pub fn on_event(app: &AppHandle, event: MenuEvent) {
+        if let Some(volume) = event.id().as_ref().strip_prefix(EJECT) {
+            let (app, volume) = (app.clone(), PathBuf::from(volume));
+            // diskutil and the dialogs block: off the main thread
+            std::thread::spawn(move || eject_drive(&app, &volume));
+        }
+    }
+
+    /// Ejects as Finder does; if programs hold the volume, forces it after asking, unless one of them is writing.
+    fn eject_drive(app: &AppHandle, volume: &Path) {
+        let name = name(volume);
+        let tell = |text: String| {
+            app.dialog()
+                .message(text)
+                .title(format!("Can't eject “{name}”"))
+                .kind(MessageDialogKind::Warning)
+                .blocking_show();
+        };
+        let Err(reason) = eject::eject(volume) else {
+            return;
+        };
+        let open = eject::open_files(volume);
+        // held by something lsof can't see (another user's process): don't force past it
+        if open.is_empty() {
+            return tell(reason);
+        }
+        let writing: Vec<&eject::OpenFile> = open.iter().filter(|f| f.writing).collect();
+        if !writing.is_empty() {
+            return tell(format!(
+                "A program is writing to it. Wait until it's done, then try again.\n\n{}",
+                eject::describe(&writing)
+            ));
+        }
+        let all: Vec<&eject::OpenFile> = open.iter().collect();
+        let text = format!(
+            "These programs still have files open on it:\n\n{}\n\nThey only read from it, so nothing on it is lost. \
+             A track playing from it stops.",
+            eject::describe(&all)
+        );
+        let go = app
+            .dialog()
+            .message(text)
+            .title(format!("Eject “{name}” anyway?"))
+            .buttons(MessageDialogButtons::OkCancelCustom("Eject".into(), "Cancel".into()))
+            .blocking_show();
+        if go {
+            if let Err(reason) = eject::force_eject(volume) {
+                tell(reason);
+            }
+        }
+    }
+
+    fn name(volume: &Path) -> String {
+        volume
+            .file_name()
+            .map_or_else(|| volume.display().to_string(), |n| n.to_string_lossy().into_owned())
+    }
+}
+
 fn run(demo: bool, debug: bool) {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_menu_event(drives::on_event);
+    builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![api])
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            drives::add(app.handle())?;
             // the demo never saves
             let store = if demo { None } else { Some(default_path()) };
             let api = Api::new(demo, store, Box::new(Window(app.handle().clone())));

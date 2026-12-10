@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod demo;
+pub mod eject;
 pub mod engine;
 pub mod libraries;
 pub mod line;

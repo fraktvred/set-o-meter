@@ -238,6 +238,13 @@ bar markers more than as fade points.
 - **Scrollbar:** drawn by the app with `::-webkit-scrollbar`, with marks in the gutter for the set end and timing notes.
 - **Reduce motion:** with the system setting on, every animation is instant.
 - **Shortcuts:** ⌘ on macOS, Ctrl elsewhere.
+- **Drives menu (macOS only, user 2026-12-10):** rekordbox keeps tracks it once read open on a USB stick (on a deck or
+  not), so neither it nor Finder ejects the stick while rekordbox runs. The menu bar's Drives menu (`drives` in
+  `main.rs`, the logic in `eject.rs`) tries a plain `diskutil eject`; if programs hold the volume, it lists their files
+  (`lsof` on the mount point) and offers `diskutil unmount force` plus an eject, refused if any file is open for
+  writing or lsof sees no holder (another user's process). A forced unmount still writes out what was written; only
+  readers lose their files. rekordbox 7 survived it (checked 2026-12-10). It lives in the menu bar so the page keeps
+  the agreed design. rekordbox can't be told to unload a deck: it has no scripting dictionary.
 - **Windows and Linux** are written for but never run by hand; `.github/workflows/test.yml` runs the checks on all
   three. Copying goes through Tauri's clipboard plugin on every system. rekordbox has no Linux version; Traktor,
   Serato and Engine DJ neither, but a file from a drive can be chosen. On Linux the window draws with the system's
