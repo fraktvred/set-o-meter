@@ -88,7 +88,7 @@ struct ViewRow {
     note: Option<&'static str>,
     short: &'static str,
     // Not in 1.x's answers, so last: the golden replay leaves them out (`trim` in tests/golden_api.rs).
-    /// Camelot ("8A"), "" when unknown.
+    /// In the `keyNotation` setting's spelling ("8A" or "Am"), "" when unknown.
     key: String,
     /// The library's BPM, 0 when unknown.
     bpm: f64,
@@ -303,6 +303,7 @@ impl State {
         // A row's start doesn't depend on where the set ends, so every row gets one: the page can show the times of
         // rows a drag brings into the set before this call answers. `end` (after the outgoing overlap) is in-set only.
         let everything = engine::time_set(&timed);
+        let notation = self.settings.key_notation;
         let rows: Vec<ViewRow> = timed
             .iter()
             .enumerate()
@@ -316,14 +317,14 @@ impl State {
                     why: t.why.clone(),
                     note: t.note.map(Note::key),
                     short: t.note.map_or("", Note::short),
-                    key: t.track.key.map_or(String::new(), |k| k.to_string()),
+                    key: t.track.key.map_or(String::new(), |k| k.name(notation)),
                     bpm: t.track.bpm,
                     key_jump: before
                         .and_then(|b| Some(engine::key_jump(b.key?, t.track.key?)))
                         .map(Jump::key),
                     tempo_jump: tempo.map(|j| j.jump.key()),
                     tempo_step: tempo.map(|j| j.step),
-                    jump: before.map_or(String::new(), |b| engine::jump_why(b, &t.track)),
+                    jump: before.map_or(String::new(), |b| engine::jump_why(b, &t.track, notation)),
                 }
             })
             .collect();

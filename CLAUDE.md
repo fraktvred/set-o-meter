@@ -38,13 +38,16 @@ names, small functions, comments that say why. Record every non-obvious decision
   (moving or rebuilding it during a drag loses pointer capture); the row after it gets a top margin instead.
   `ROW` / `LINE` / `PAD` there must match `.row` / `.line` / `.tracks` in `app.css`.
 - **Key, BPM and ± columns** (user, 2026-12-10, design variant B of the "Tracklist key and BPM jumps" canvas): each
-  row shows its Camelot key, its library BPM and the BPM step in from the row above. The key and the step are coloured
+  row shows its key, its library BPM and the BPM step in from the row above. Settings › "Key and BPM in the
+  tracklist" (user, same day) turns the columns off (`showKeyBpm`; `.plain` restores the old grid) and picks the
+  notation (`keyNotation`: Camelot "8A" or musical "Am"; Rust names keys with `Key::name`, so the hover text follows). The key and the step are coloured
   by the jump (`.smooth` / `.stretch` / `.clash`); rows past the set end keep key and BPM, uncoloured, with no step.
   The column heads (`#cols`) sit outside `.tracks`, so `PAD` and the line's geometry are untouched; to keep them over
   their columns, `.tracks` always shows its scrollbar gutter (`overflow-y:scroll`) and the three columns are px, not
   `ch` (the heads use another font). The row's hover text adds the jump in words; the bar's hover line kept its time
   span (variant B's mock-up had replaced it with the jump). The yellow is lemon (`#e6dc5a`), away from the timing
-  notes' orange. The new row fields come last, and the golden replay drops them (`without_new_row_fields`).
+  notes' orange. The new row fields and the two settings come last, and the golden replay drops them
+  (`without_new_fields`).
 - A view hidden with `display:none` restarts its CSS animations when shown again, so an old "+5:34" delta would
   replay: `renderSet` clears it when there is no new one.
 - **The window** gives the page the design's 400 × 820 on every system; the title bar comes on top (minimum page
@@ -161,8 +164,8 @@ say "Hot cue 1–8", so a map survives a switch between them.
 named by position, and adding one before the mix-in shifts every number without any timing note. DJs use them as
 bar markers more than as fade points.
 
-**Keys** (`readers/key.rs`): every reader turns its program's key into a `Key` (a Camelot number and ring), shown as
-Camelot. `Key::parse` reads Camelot, Open Key and note names; anything else is no key, as a wrong key would colour a
+**Keys** (`readers/key.rs`): every reader turns its program's key into a `Key` (a Camelot number and ring), named
+in the chosen notation (musical names in ASCII, "F#m": the bundled mono font has no ♯ or ♭). `Key::parse` reads Camelot, Open Key and note names; anything else is no key, as a wrong key would colour a
 jump wrongly. rekordbox: `djmdContent.KeyID` → `djmdKey.ScaleName` ("Am", "F#m"; every key of a real library parsed,
 2026-12-10); XML: `TRACK Tonality`, the same text (not yet compared against a real export). Traktor: `MUSICAL_KEY VALUE` 0–11 the major keys C–B by
 semitone, 12–23 the minor ones (checked against `INFO KEY` in traktor-nml-utils' fixtures; Mixxx's importer counts from
@@ -253,7 +256,7 @@ semitone, 12–23 the minor ones (checked against `INFO KEY` in traktor-nml-util
 ## Decisions
 
 - **What persists:** app-wide the library, cue mode and mapping, tempo, target length, Numbered, the startup-sequence
-  switch and Always on top (set live from `save_settings`); per playlist the set-end line (it remembers the track it
+  switch, Always on top (set live from `save_settings`), the key and BPM columns and the key notation; per playlist the set-end line (it remembers the track it
   follows, not a position).
 - **Auto-reload:** watch the library files; reload on a write while the window is in the background, and on focus.
 - **Startup sequence:** a fixed 1.2 s, only the first time a library is read; any key skips it. A real read takes about

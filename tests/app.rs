@@ -62,6 +62,19 @@ fn every_row_carries_its_key_bpm_and_the_jump_in_from_the_row_above() {
 }
 
 #[test]
+fn musical_notation_names_keys_by_their_notes() {
+    let api = demo();
+    api.save_settings(&json!({"keyNotation": "musical"})).unwrap();
+    let view = api.read_playlist(&json!("1")).unwrap();
+    let keys: Vec<&Value> = view["rows"].as_array().unwrap()[..4]
+        .iter()
+        .map(|r| &r["key"])
+        .collect();
+    assert_eq!(keys, ["Am", "Am", "Em", "G"]);
+    assert_eq!(view["rows"][6]["jump"], "124 → 124 BPM, +0.0 % · F#m → Fm, clashes");
+}
+
+#[test]
 fn notes_include_the_ignored_second_dash_track() {
     let view = demo().read_playlist(&json!("4")).unwrap();
     let shorts: Vec<&Value> = view["notes"].as_array().unwrap().iter().map(|n| &n["short"]).collect();

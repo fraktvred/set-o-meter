@@ -17,28 +17,33 @@ impl Shell for Recorder {
     }
 }
 
-/// Row fields 1.x never had (key, BPM and the jumps between tracks): left out of every `rows`, wherever it sits.
-fn without_new_row_fields(answer: &mut Value) {
-    const NEW: [&str; 6] = ["key", "bpm", "keyJump", "tempoJump", "tempoStep", "jump"];
+/// What 1.x never answered, wherever it sits: the row fields for key, BPM and the jumps between tracks (left out of
+/// every `rows`), and the settings for them (names nothing else uses).
+fn without_new_fields(answer: &mut Value) {
+    const NEW_ROW: [&str; 6] = ["key", "bpm", "keyJump", "tempoJump", "tempoStep", "jump"];
+    const NEW_SETTINGS: [&str; 2] = ["showKeyBpm", "keyNotation"];
     match answer {
         Value::Object(map) => {
             if let Some(Value::Array(rows)) = map.get_mut("rows") {
                 for row in rows.iter_mut().filter_map(Value::as_object_mut) {
-                    NEW.iter().for_each(|k| {
+                    NEW_ROW.iter().for_each(|k| {
                         row.shift_remove(*k);
                     });
                 }
             }
-            map.values_mut().for_each(without_new_row_fields);
+            NEW_SETTINGS.iter().for_each(|k| {
+                map.shift_remove(*k);
+            });
+            map.values_mut().for_each(without_new_fields);
         }
-        Value::Array(items) => items.iter_mut().for_each(without_new_row_fields),
+        Value::Array(items) => items.iter_mut().for_each(without_new_fields),
         _ => {}
     }
 }
 
-/// make_golden.py's `trim`: machine-dependent fields left out, and the row fields 1.x didn't have.
+/// make_golden.py's `trim`: machine-dependent fields left out, and the fields 1.x didn't have.
 fn trim(method: &str, mut answer: Value) -> Value {
-    without_new_row_fields(&mut answer);
+    without_new_fields(&mut answer);
     const STABLE: [&str; 6] = ["id", "name", "sub", "ready", "picked", "cueNames"];
     let rows = |v: &Value| -> Value {
         v.as_array()

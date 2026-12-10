@@ -5,6 +5,7 @@
 //! they differ.
 
 use crate::readers::base::{Key, Track};
+use crate::readers::key::Notation;
 
 pub const BEATS_PER_BAR: f64 = 4.0;
 /// Libraries store the length in whole seconds (rekordbox Length, XML TotalTime), so a cue in the file's last second
@@ -572,7 +573,7 @@ pub fn key_jump(from: Key, to: Key) -> Jump {
 }
 
 /// A row's hover text for its jump in: "145 → 172 BPM, +18.6 % · 5A → 5A, same key". Empty when nothing is known.
-pub fn jump_why(from: &Track, to: &Track) -> String {
+pub fn jump_why(from: &Track, to: &Track, notation: Notation) -> String {
     let mut parts = Vec::new();
     if let Some(t) = tempo_jump(from.bpm, to.bpm) {
         let change = format!("{:+.1} %", t.step / from.bpm * 100.0);
@@ -590,7 +591,7 @@ pub fn jump_why(from: &Track, to: &Track) -> String {
             Jump::Stretch => "a stretch",
             Jump::Clash => "clashes",
         };
-        parts.push(format!("{a} → {b}, {how}"));
+        parts.push(format!("{} → {}, {how}", a.name(notation), b.name(notation)));
     }
     parts.join(" · ")
 }
@@ -1064,15 +1065,20 @@ mod tests {
             key: Key::parse(key),
             ..Track::default()
         };
+        let camelot = |from: Track, to: Track| jump_why(&from, &to, Notation::Camelot);
         assert_eq!(
-            jump_why(&with(145.0, "Cm"), &with(172.0, "5A")),
+            camelot(with(145.0, "Cm"), with(172.0, "5A")),
             "145 → 172 BPM, +18.6 % · 5A → 5A, same key"
         );
         assert_eq!(
-            jump_why(&with(87.0, ""), &with(174.0, "8A")),
+            camelot(with(87.0, ""), with(174.0, "8A")),
             "87 → 174 BPM, double time, +0.0 %"
         );
-        assert_eq!(jump_why(&with(0.0, "8A"), &with(124.0, "3B")), "8A → 3B, clashes");
-        assert_eq!(jump_why(&with(0.0, ""), &with(124.0, "")), "");
+        assert_eq!(camelot(with(0.0, "8A"), with(124.0, "3B")), "8A → 3B, clashes");
+        assert_eq!(camelot(with(0.0, ""), with(124.0, "")), "");
+        assert_eq!(
+            jump_why(&with(0.0, "8A"), &with(124.0, "3B"), Notation::Musical),
+            "Am → Db, clashes"
+        );
     }
 }

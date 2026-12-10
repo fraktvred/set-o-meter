@@ -116,6 +116,9 @@ select.btn{appearance:none;-webkit-appearance:none;width:150px;justify-content:s
 .row{display:grid;grid-template-columns:5px 0 44px minmax(0,1fr) 22px 20px 24px;column-gap:6px;height:17px;align-items:center;padding:0 7px 0 5px;font-family:'Geist Mono',monospace;font-size:11px;color:#c9c4be;transition:color .15s ease-out,background-color .15s ease-out}
 .numbered .row{grid-template-columns:5px 22px 44px minmax(0,1fr) 22px 20px 24px}
 .row .r{text-align:right}
+/* Settings › Key and BPM off: times and names only, as before the columns came */
+.plain .row{grid-template-columns:5px 0 44px minmax(0,1fr)}.plain.numbered .row{grid-template-columns:5px 22px 44px minmax(0,1fr)}
+.plain .row .r{display:none}
 .cols{padding:0 11px 0 1px} /* the well's border, and the scrollbar's 10 px on the right */
 .cols .row{height:15px;font-family:Inter,sans-serif;font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#85807a}
 /* the jump in from the row above: in tempo (the ± column) and in key */

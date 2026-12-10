@@ -364,6 +364,7 @@ function renderWarns() {
 function updateRows() {
   const v = S.view, cut = S.cut, numbered = !!S.settings.numbered;
   $('rows').classList.toggle('numbered', numbered); $('cols').classList.toggle('numbered', numbered);
+  $('rows').classList.toggle('plain', !S.settings.showKeyBpm); $('cols').hidden = !S.settings.showKeyBpm;
   $('rows').querySelectorAll('.row').forEach((el, i) => {
     const r = v.rows[i], inSet = i < cut;
     el.classList.toggle('out', !inSet); el.classList.toggle('flag', inSet && !!r.why);
@@ -595,7 +596,7 @@ function renderSetup() {
   const sec = (id, visible) => { const el = $(id); el.hidden = !visible; el.style.cssText = settings ? 'gap:6px;padding-bottom:12px;border-bottom:1px solid rgba(248,245,242,.06)' : 'gap:6px'; };
   sec('libSec', settings || step === 'library'); sec('cueSec', settings || step === 'cues');
   sec('tempoSec', settings || step === 'tempo'); sec('fallbackSec', settings || step === 'tempo');
-  $('animSec').hidden = !settings; $('onTopSec').hidden = !settings;sec('sortSec', settings);
+  $('animSec').hidden = !settings; $('onTopSec').hidden = !settings;sec('sortSec', settings); sec('keySec', settings);
   $('libHead').hidden = !settings; $('cueHead').hidden = !settings; $('tempoHead').hidden = !settings;
   $('modeSeg').hidden = !settings; $('modes').hidden = settings;
 
@@ -643,6 +644,12 @@ function renderSetup() {
   $('sortHelp').textContent = s.playlistSort === 'recent'
     ? 'Newest first, by when tracks were last added or moved. rekordbox XML and Traktor keep no dates, so they fall back to Name.'
     : s.playlistSort === 'library' ? 'The order of your sidebar in ' + libShort() + '.' : 'By folder, then name.';
+  $('keyBpm').setAttribute('aria-checked', String(!!s.showKeyBpm)); $('keyBpmLabel').textContent = s.showKeyBpm ? 'On' : 'Off';
+  $('notationSeg').hidden = !s.showKeyBpm;
+  seg($('notationSeg'), [['camelot', 'Camelot · 8A'], ['musical', 'Musical · Am']], s.keyNotation, id => change({ keyNotation: id }));
+  $('keyHelp').textContent = s.showKeyBpm
+    ? 'From ' + libShort() + '. The key and the BPM change (±) are coloured by how each track follows the one before it: green mixes smoothly, yellow is a stretch, red clashes.'
+    : 'Off: the tracklist shows only times and names.';
   $('anim').setAttribute('aria-checked', String(!!s.startupSequence)); $('animLabel').textContent = s.startupSequence ? 'On' : 'Off';
   $('onTop').setAttribute('aria-checked', String(!!s.onTop)); $('onTopLabel').textContent = s.onTop ? 'On' : 'Off';
   renderPin();
@@ -710,6 +717,7 @@ function wire() {
   $('lookAgain').onclick = async () => { S.libs = await api().libraries(); renderSetup(); };
   $('changeLib').onclick = changeLibraryPath;
   $('anim').onclick = () => change({ startupSequence: !S.settings.startupSequence });
+  $('keyBpm').onclick = () => change({ showKeyBpm: !S.settings.showKeyBpm });
   $('onTop').onclick = $('pin').onclick = toggleOnTop;
   $('tempoValue').onchange = e => commitNumber(e.target.dataset.key, e.target);
   $('fallback').onchange = e => commitNumber('fallbackFade', e.target);

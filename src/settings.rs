@@ -6,6 +6,7 @@
 //! can never reach the file and break every `view` after it.
 
 use crate::engine::{self, CueMode, TempoMode};
+use crate::readers::key::Notation;
 use serde_json::{json, Map, Number, Value};
 
 /// The chosen library: a kind's id, and the file the user pointed to (None: where the program keeps it).
@@ -47,6 +48,9 @@ pub struct Settings {
     pub playlist_sort: PlaylistSort,
     /// Set when Setup's last step reads the library; until then every launch opens Setup.
     pub setup_done: bool,
+    /// The tracklist's key, BPM and ± columns.
+    pub show_key_bpm: bool,
+    pub key_notation: Notation,
 }
 
 impl Default for Settings {
@@ -67,12 +71,14 @@ impl Default for Settings {
             on_top: false,
             playlist_sort: PlaylistSort::Recent,
             setup_done: false,
+            show_key_bpm: true,
+            key_notation: Notation::Camelot,
         }
     }
 }
 
-/// Every key, in the order the page and the state file have always had them.
-const KEYS: [&str; 15] = [
+/// Every key, in the order the page and the state file have always had them; ones 1.x didn't have come last.
+const KEYS: [&str; 17] = [
     "library",
     "mode",
     "cueMap",
@@ -88,7 +94,16 @@ const KEYS: [&str; 15] = [
     "onTop",
     "playlistSort",
     "setupDone",
+    "showKeyBpm",
+    "keyNotation",
 ];
+
+fn notation_name(notation: Notation) -> &'static str {
+    match notation {
+        Notation::Camelot => "camelot",
+        Notation::Musical => "musical",
+    }
+}
 
 fn mode_name(mode: CueMode) -> &'static str {
     match mode {
@@ -201,6 +216,13 @@ impl Settings {
             "startupSequence" => self.startup_sequence = switch()?,
             "onTop" => self.on_top = switch()?,
             "setupDone" => self.setup_done = switch()?,
+            "showKeyBpm" => self.show_key_bpm = switch()?,
+            "keyNotation" => {
+                self.key_notation = [Notation::Camelot, Notation::Musical]
+                    .into_iter()
+                    .find(|n| value.as_str() == Some(notation_name(*n)))
+                    .ok_or_else(bad)?
+            }
             _ => return Err(format!("unknown setting {key}")),
         }
         Ok(())
@@ -228,6 +250,8 @@ impl Settings {
             "onTop": self.on_top,
             "playlistSort": sort_name(self.playlist_sort),
             "setupDone": self.setup_done,
+            "showKeyBpm": self.show_key_bpm,
+            "keyNotation": notation_name(self.key_notation),
         })
     }
 
@@ -316,7 +340,12 @@ mod tests {
         assert!(s.apply(&map(json!({"target": 90, "colour": "red"}))).is_err());
         assert!(s.apply(&map(json!({"onTop": 1}))).is_err());
         assert!(s.apply(&map(json!({"fadeBars": true}))).is_err());
+        assert!(s.apply(&map(json!({"keyNotation": "solfege"}))).is_err());
+        assert!(s.apply(&map(json!({"showKeyBpm": "yes"}))).is_err());
         assert_eq!(s, before);
+        s.apply(&map(json!({"keyNotation": "musical", "showKeyBpm": false})))
+            .unwrap();
+        assert_eq!((s.key_notation, s.show_key_bpm), (Notation::Musical, false));
         s.apply(&map(
             json!({"target": 71.5, "mode": "none", "library": {"id": "mixxx", "path": null}}),
         ))

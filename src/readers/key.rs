@@ -1,6 +1,6 @@
 //! A track's musical key. Every program spells keys its own way (rekordbox "Am", Traktor's Open Key "1m", Camelot
-//! "8A", numbered enums), so readers turn theirs into one `Key`, and the page shows it in Camelot, the notation DJs
-//! mix by: neighbours on its wheel mix well.
+//! "8A", numbered enums), so readers turn theirs into one `Key`, and the page shows it as the user chose
+//! (`Notation`): Camelot, the notation DJs mix by (neighbours on its wheel mix well), or note names.
 
 use std::fmt;
 
@@ -78,10 +78,42 @@ impl Key {
     }
 }
 
-/// Camelot, as the page shows it: "8A".
+/// Camelot: "8A".
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "{}{}", self.number, if self.minor { 'A' } else { 'B' })
+    }
+}
+
+/// How the page names keys (the `keyNotation` setting).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notation {
+    /// "8A"
+    Camelot,
+    /// "Am", in the spellings Mixxx and ID3 tags use, ASCII so they stay in the bundled mono font
+    Musical,
+}
+
+const MAJOR: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+const MINOR: [&str; 12] = [
+    "Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm",
+];
+
+impl Key {
+    pub fn name(self, notation: Notation) -> String {
+        match notation {
+            Notation::Camelot => self.to_string(),
+            Notation::Musical => {
+                // back from `from_pitch`: 7 × 7 = 49 ≡ 1 (mod 12), so a fifth's inverse is another fifth
+                let fifths = (self.number as u32 + 4) % 12; // 8 → 0: C major
+                let major_pitch = (fifths * 7 % 12) as usize;
+                if self.minor {
+                    MINOR[(major_pitch + 9) % 12].into()
+                } else {
+                    MAJOR[major_pitch].into()
+                }
+            }
+        }
     }
 }
 
@@ -145,6 +177,23 @@ mod tests {
         for text in ["", "o", "13A", "0B", "8C", "H", "Am7", "unknown", "-"] {
             assert_eq!(camelot(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn musical_names_read_back_as_the_same_key() {
+        use super::Notation::{Camelot, Musical};
+        for number in 1..=12 {
+            for minor in [false, true] {
+                let key = Key::camelot(number, minor).unwrap();
+                assert_eq!(Key::parse(&key.name(Musical)), Some(key), "{key}");
+                assert_eq!(key.name(Camelot), key.to_string());
+            }
+        }
+        let names: Vec<String> = ["8A", "8B", "11A", "2B", "1A"]
+            .iter()
+            .map(|c| Key::parse(c).unwrap().name(Musical))
+            .collect();
+        assert_eq!(names, ["Am", "C", "F#m", "F#", "G#m"]);
     }
 
     #[test]
