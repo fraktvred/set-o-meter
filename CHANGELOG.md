@@ -3,6 +3,14 @@
 Each release's section here becomes the top of its GitHub release notes, which show every line break as written:
 keep each entry on one line.
 
+## 2.1.0 (2026-12-10)
+
+- **Key and BPM in the tracklist.** Each track shows its key and BPM from your DJ software, plus the BPM change from the track before. Green mixes smoothly, yellow is a stretch, red clashes, in tempo and in key (Camelot wheel). Hover a track to read the jump in words.
+- In Settings, show keys as Camelot (8A) or musical names (Am), or turn the key and BPM columns off.
+- **Drives menu.** "Drives", left of Settings, ejects a USB stick even while rekordbox still holds it, once nothing is being written to it (on Windows and Linux not yet tried by hand).
+- Hovering a track's block in the bar shows when it plays in the set.
+- Keys are checked on a real rekordbox library; for Traktor, Mixxx, Engine DJ and Serato they are read as those programs document them but not yet tried on a real library.
+
 ## 2.0.0 (2026-12-08)
 
 - **Rebuilt in Rust.** Same screens, same numbers, same settings: your playlists, set-end lines and choices carry over from 1.x untouched.

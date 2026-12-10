@@ -2,7 +2,7 @@
 # Python files they port.
 [package]
 name = "set-o-meter"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Shows how long a DJ playlist plays as a mixed set."
