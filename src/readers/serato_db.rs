@@ -17,7 +17,9 @@ use std::path::{Component, Path, PathBuf};
 use rusqlite::types::ValueRef;
 
 use super::audio_length::audio_length;
-use super::base::{open_sqlite, sort_by_path, sql_number, sql_text, OpenError, Playlist, ReadError, Reader, Track, OS};
+use super::base::{
+    open_sqlite, sort_by_path, sql_number, sql_text, Key, OpenError, Playlist, ReadError, Reader, Track, OS,
+};
 use super::serato::{file_cues, CUE_NAMES};
 
 const LIBRARY_SPACE: &str = "Serato Library";
@@ -105,6 +107,15 @@ fn int(row: &rusqlite::Row, column: &str) -> rusqlite::Result<Option<i64>> {
         ValueRef::Integer(i) => Some(i),
         _ => None,
     })
+}
+
+/// `asset.key`, text in mixed notations, read first; else `asset.key_value`: 0–11 Camelot 1A–12A, 12–23 1B–12B,
+/// -1 none (from crateCraft's and curfew.vip's readings of Serato 5, not from Serato). Either column may be missing
+/// from an older schema, which is no key.
+fn asset_key(r: &rusqlite::Row) -> Option<Key> {
+    let text = sql_text(r, "key").ok().as_deref().and_then(Key::parse);
+    let value = || int(r, "key_value").ok().flatten().filter(|v| (0..24).contains(v));
+    text.or_else(|| value().and_then(|v| Key::camelot(v % 12 + 1, v < 12)))
 }
 
 /// A container row as the crate walk needs it.
@@ -339,6 +350,7 @@ impl SeratoDbReader {
             } else {
                 portable_id
             },
+            key: asset_key(r),
         })
     }
 }
@@ -369,7 +381,8 @@ CREATE TABLE location_container (id INTEGER PRIMARY KEY, container_id INTEGER NO
 CREATE TABLE container_asset (id INTEGER PRIMARY KEY, asset_id INTEGER NOT NULL,
     location_container_id INTEGER NOT NULL, list_order INTEGER NOT NULL, time_added INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE asset (id INTEGER PRIMARY KEY, location_id INTEGER NOT NULL, portable_id TEXT NOT NULL DEFAULT '',
-    artist TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', bpm REAL, length_sec INTEGER, length_ms INTEGER);
+    artist TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', bpm REAL, length_sec INTEGER, length_ms INTEGER,
+    key TEXT NOT NULL DEFAULT '', key_value INTEGER NOT NULL DEFAULT -1);
 CREATE TABLE connection (location_id INTEGER PRIMARY KEY NOT NULL, database_uri TEXT NOT NULL);
 ";
 
@@ -454,6 +467,9 @@ CREATE TABLE connection (location_id INTEGER PRIMARY KEY NOT NULL, database_uri 
             )
             .unwrap();
         }
+        // Nebelbank's key as text, Kiln's only as a number (16 is 5B)
+        db.execute_batch("UPDATE asset SET key = 'Ebm' WHERE id = 1; UPDATE asset SET key_value = 16 WHERE id = 3;")
+            .unwrap();
         // One crate holds tracks from two locations: the computer's drive and the stick.
         for (asset, lc, order, added) in [(3, 2, 0, 500), (2, 1, 2, 300), (1, 1, 1, 300), (1, 3, 0, 900)] {
             db.execute(
@@ -524,6 +540,8 @@ CREATE TABLE connection (location_id INTEGER PRIMARY KEY NOT NULL, database_uri 
                 ("-----", "", 0.0, 0.0, "Users/dj/Music/end.mp3"),
             ]
         );
+        let keys: Vec<_> = tracks.iter().map(|t| t.key.map(|k| k.to_string())).collect();
+        assert_eq!(keys, [Some("5B".into()), Some("2A".into()), None]);
     }
 
     #[test]

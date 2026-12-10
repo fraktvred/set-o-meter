@@ -4,7 +4,8 @@
 //! on each read, so a malformed value fails that read, as in Python.
 
 use super::base::{
-    chosen, sort_by_path, sort_cues, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track,
+    chosen, sort_by_path, sort_cues, Cue, FileFilter, Key, Kind, OpenError, Playlist, ReadError, Reader, SetupRow,
+    Track,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -72,6 +73,7 @@ impl RawTrack {
             bpm: float(self.get("AverageBpm")),
             cues,
             id,
+            key: self.get("Tonality").and_then(Key::parse), // the database's djmdKey.ScaleName
         })
     }
 }
@@ -279,7 +281,7 @@ mod tests {
 <DJ_PLAYLISTS Version="1.0.0">
   <PRODUCT Name="rekordbox" Version="7.0.0" Company="AlphaTheta"/>
   <COLLECTION Entries="3">
-    <TRACK TrackID="11" Name="Nebelbank" Artist="Kalt &amp; Weit" TotalTime="401" AverageBpm="124.00"
+    <TRACK TrackID="11" Name="Nebelbank" Artist="Kalt &amp; Weit" TotalTime="401" AverageBpm="124.00" Tonality="Ebm"
            Location="file://localhost/music/nebelbank.wav">
       <TEMPO Inizio="0.025" Bpm="124.00" Metro="4/4" Battito="1"/>
       <POSITION_MARK Name="" Type="0" Start="12.000" Num="-1"/>
@@ -353,8 +355,13 @@ mod tests {
         let by_location = find(&mut r, "By location");
         let [track] = r.tracks(&by_location).unwrap().try_into().unwrap();
         assert_eq!(
-            (track.artist.as_str(), track.length, track.bpm),
-            ("Kalt & Weit", 401.0, 124.0)
+            (
+                track.artist.as_str(),
+                track.length,
+                track.bpm,
+                track.key.map(|k| k.to_string())
+            ),
+            ("Kalt & Weit", 401.0, 124.0, Some("2A".into()))
         );
         let cues: Vec<(&str, f64, bool)> = track.cues.iter().map(|c| (c.name.as_str(), c.at, c.is_loop)).collect();
         assert_eq!(

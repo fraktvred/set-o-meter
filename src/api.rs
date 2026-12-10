@@ -10,7 +10,7 @@
 
 use crate::demo::DemoKind;
 use crate::eject::{self, Drive};
-use crate::engine::{self, Note};
+use crate::engine::{self, Jump, Note};
 use crate::libraries;
 use crate::line::{self, Placed};
 use crate::readers::base::{FileFilter, Kind, OpenError, Playlist, Reader, Track, ALL_FILES, OS};
@@ -87,6 +87,21 @@ struct ViewRow {
     why: String,
     note: Option<&'static str>,
     short: &'static str,
+    // Not in 1.x's answers, so last: the golden replay leaves them out (`trim` in tests/golden_api.rs).
+    /// Camelot ("8A"), "" when unknown.
+    key: String,
+    /// The library's BPM, 0 when unknown.
+    bpm: f64,
+    /// The jump in from the row above (`Jump::key`): None for the first row and wherever either side is unknown.
+    #[serde(rename = "keyJump")]
+    key_jump: Option<&'static str>,
+    #[serde(rename = "tempoJump")]
+    tempo_jump: Option<&'static str>,
+    /// The BPM change in, against half or double time when closer (`TempoJump::step`).
+    #[serde(rename = "tempoStep")]
+    tempo_step: Option<f64>,
+    /// The jump's hover text (`engine::jump_why`).
+    jump: String,
 }
 
 /// A row of the timing-notes fold-out.
@@ -291,13 +306,25 @@ impl State {
         let rows: Vec<ViewRow> = timed
             .iter()
             .enumerate()
-            .map(|(i, t)| ViewRow {
-                name: engine::display_name(&t.track),
-                start: everything.rows[i].start,
-                end: timing.rows.get(i).map(|r| r.end),
-                why: t.why.clone(),
-                note: t.note.map(Note::key),
-                short: t.note.map_or("", Note::short),
+            .map(|(i, t)| {
+                let before = i.checked_sub(1).map(|b| &timed[b].track);
+                let tempo = before.and_then(|b| engine::tempo_jump(b.bpm, t.track.bpm));
+                ViewRow {
+                    name: engine::display_name(&t.track),
+                    start: everything.rows[i].start,
+                    end: timing.rows.get(i).map(|r| r.end),
+                    why: t.why.clone(),
+                    note: t.note.map(Note::key),
+                    short: t.note.map_or("", Note::short),
+                    key: t.track.key.map_or(String::new(), |k| k.to_string()),
+                    bpm: t.track.bpm,
+                    key_jump: before
+                        .and_then(|b| Some(engine::key_jump(b.key?, t.track.key?)))
+                        .map(Jump::key),
+                    tempo_jump: tempo.map(|j| j.jump.key()),
+                    tempo_step: tempo.map(|j| j.step),
+                    jump: before.map_or(String::new(), |b| engine::jump_why(b, &t.track)),
+                }
             })
             .collect();
         let mut notes: Vec<NoteRow> = rows[..in_set]

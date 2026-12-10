@@ -5,8 +5,18 @@
 
 use super::base::{
     checked, chosen, iso_utc, open_sqlite, sort_by_path, sort_cues, sql_number, sql_text, with_wal, Cue, FileFilter,
-    Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
+    Key, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
 };
+
+/// `library.key_id`, Mixxx's ChromaticKey (src/proto/keys.proto): 1–12 the major keys C to B by semitone, 13–24 the
+/// minor ones, 0 none. The `key` text beside it keeps whatever notation a file's tag had, so the number is read.
+fn chromatic_key(id: f64) -> Option<Key> {
+    match id as i64 {
+        id @ 1..=12 => Some(Key::from_pitch(id as u8 - 1, false)),
+        id @ 13..=24 => Some(Key::from_pitch(id as u8 - 13, true)),
+        _ => None,
+    }
+}
 use rusqlite::types::ValueRef;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -138,7 +148,7 @@ impl Reader for MixxxReader {
     fn tracks(&mut self, playlist_id: &str) -> Result<Vec<Track>, ReadError> {
         let id: i64 = playlist_id.trim().parse()?;
         let mut stmt = self.db.prepare(
-            "SELECT l.id, l.title, l.artist, l.duration, l.bpm, l.samplerate
+            "SELECT l.id, l.title, l.artist, l.duration, l.bpm, l.key_id, l.samplerate
              FROM PlaylistTracks t JOIN library l ON l.id = t.track_id
              WHERE t.playlist_id = ? ORDER BY t.position",
         )?;
@@ -152,6 +162,7 @@ impl Reader for MixxxReader {
                     bpm: sql_number(r, "bpm")?,
                     cues: Vec::new(),
                     id: sql_text(r, "id")?,
+                    key: chromatic_key(sql_number(r, "key_id")?),
                 };
                 Ok((r.get("id")?, track, sql_number(r, "samplerate")?))
             })?
@@ -270,7 +281,7 @@ mod tests {
 
     const SCHEMA: &str = "
 CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, duration FLOAT, bpm FLOAT,
-                      samplerate INTEGER, mixxx_deleted INTEGER);
+                      samplerate INTEGER, mixxx_deleted INTEGER, key_id INTEGER DEFAULT 0);
 CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER DEFAULT 0 NOT NULL,
                         date_created DATETIME, date_modified DATETIME);
 CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER,
@@ -293,13 +304,14 @@ CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL, type INTEG
         let path = scratch(name).join("mixxxdb.sqlite");
         let c = rusqlite::Connection::open(&path).unwrap();
         c.execute_batch(SCHEMA).unwrap();
+        // the last number is key_id: 22 A minor, 7 F♯ major
         let library = [
-            (1, "Kalt & Weit", "Nebelbank", 400.5, 124.0, RATE),
-            (2, "", "-----", 1.0, 0.0, RATE),
-            (3, "Mira Sol", "Glass Room", 386.0, 0.0, 48000),
+            (1, "Kalt & Weit", "Nebelbank", 400.5, 124.0, RATE, 22),
+            (2, "", "-----", 1.0, 0.0, RATE, 0),
+            (3, "Mira Sol", "Glass Room", 386.0, 0.0, 48000, 7),
         ];
         for row in library {
-            c.execute("INSERT INTO library VALUES (?, ?, ?, ?, ?, ?, 0)", row)
+            c.execute("INSERT INTO library VALUES (?, ?, ?, ?, ?, ?, 0, ?)", row)
                 .unwrap();
         }
         let playlists = [
@@ -363,6 +375,8 @@ CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL, type INTEG
             nebelbank.id.as_str(),
         );
         assert_eq!(about, ("Kalt & Weit", 400.5, 124.0, "1"));
+        let keys: Vec<_> = tracks.iter().map(|t| t.key.map(|k| k.to_string())).collect();
+        assert_eq!(keys, [Some("8A".into()), None, Some("2B".into())]);
         let cues: Vec<(&str, f64, bool)> = nebelbank
             .cues
             .iter()

@@ -1,7 +1,7 @@
 //! An invented library for the preview, screenshots and `set-o-meter --demo`. Every artist, title and number is made
 //! up (the same demo tracks as the design mock-up). (demo.py)
 
-use crate::readers::base::{Cue, Kind, OpenError, Playlist, ReadError, Reader, Track};
+use crate::readers::base::{Cue, Key, Kind, OpenError, Playlist, ReadError, Reader, Track};
 use crate::readers::rekordbox;
 
 /// Hot cues A–D; None for one means that cue is missing.
@@ -127,9 +127,29 @@ fn track((artist, title, length, marks, loop_c): Row) -> Track {
         title: title.into(),
         artist: artist.into(),
         length,
-        bpm: 124.0,
+        bpm: 124.0, // one tempo: the golden replay's bar-length answers were made with it
         cues,
         id: format!("{artist}/{title}"),
+        key: Key::parse(demo_key(title)),
+    }
+}
+
+/// Keys that walk the Camelot wheel, with one stretch, one clash and one track not analysed, so the tracklist shows
+/// every jump colour.
+fn demo_key(title: &str) -> &'static str {
+    match title {
+        "Nebelbank" | "Glass Room" | "Morning Ferry" => "Am",
+        "Underpass (Dub)" | "Spare Room" => "Em",
+        "Pulse Garden" | "Exit Song" => "G",
+        "Static Bloom" | "Coda" => "A",
+        "Moth Light" | "Hallway Echo" => "F#m",
+        "Ferngas" | "Night Bus" => "Fm",
+        "Low Orbit" | "Paper Lanterns" | "Rust Choir" => "Cm",
+        "Second Glass" | "Kältezone" => "Gm",
+        "Iron Tide" | "Polar Drift" => "Dm",
+        "Driftwerk" | "Spool" => "Am",
+        "Third Glass" => "C",
+        _ => "", // Last Ferry Home: not analysed
     }
 }
 

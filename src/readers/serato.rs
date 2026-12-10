@@ -17,7 +17,7 @@ use std::time::UNIX_EPOCH;
 
 use super::audio_length::audio_length;
 use super::base::{
-    checked, chosen, sort_by_path, sort_cues, user_folder, with_wal, Cue, FileFilter, Kind, OpenError, Playlist,
+    checked, chosen, sort_by_path, sort_cues, user_folder, with_wal, Cue, FileFilter, Key, Kind, OpenError, Playlist,
     ReadError, Reader, SetupRow, Track, OS,
 };
 use super::serato_db::{master_db, SeratoDbReader};
@@ -337,6 +337,7 @@ impl SeratoReader {
             },
             cues: file_cues(&file),
             id: path.to_string(),
+            key: Key::parse(field("tkey")), // the key as text, in whatever notation the track's tag had
         }
     }
 }
@@ -748,6 +749,7 @@ mod tests {
                 ("tart", "Kalt & Weit"),
                 ("tlen", "06:41.50"),
                 ("tbpm", "124.00"),
+                ("tkey", "F#m"),
             ],
             &[("pfil", "Music/end.mp3"), ("tsng", "-----")],
             &[
@@ -812,6 +814,10 @@ mod tests {
                 nebelbank.id.as_str()
             ),
             ("Kalt & Weit", 401.5, 124.0, "Music/nebelbank.mp3")
+        );
+        assert_eq!(
+            (nebelbank.key.map(|k| k.to_string()), glass.key),
+            (Some("11A".into()), None)
         );
         assert_eq!(glass.length, 3723.25);
         let cues: Vec<_> = nebelbank.cues.iter().map(|c| (c.name.as_str(), c.at)).collect();

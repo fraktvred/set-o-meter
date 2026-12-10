@@ -35,6 +35,33 @@ fn reading_lands_on_the_dash_track() {
 }
 
 #[test]
+fn every_row_carries_its_key_bpm_and_the_jump_in_from_the_row_above() {
+    let view = demo().read_playlist(&json!("1")).unwrap();
+    let rows = view["rows"].as_array().unwrap();
+    let column = |field: &str| -> Vec<Value> { rows[..12].iter().map(|r| r[field].clone()).collect() };
+    assert_eq!(
+        column("key"),
+        json!(["8A", "8A", "9A", "9B", "11B", "11A", "4A", "5A", "6A", "7A", "8A", ""])
+            .as_array()
+            .unwrap()
+            .clone()
+    );
+    // the first row has nothing to jump from, the last no key
+    let (s, w, c) = (json!("smooth"), json!("stretch"), json!("clash"));
+    let n = Value::Null;
+    assert_eq!(
+        column("keyJump"),
+        [&n, &s, &s, &s, &w, &s, &c, &s, &s, &s, &s, &n].map(Value::clone)
+    );
+    // one demo tempo: every step is ±0 and smooth
+    assert!(rows[1..]
+        .iter()
+        .all(|r| r["tempoJump"] == s && r["tempoStep"] == json!(0.0)));
+    assert_eq!(rows[0]["jump"], "");
+    assert_eq!(rows[6]["jump"], "124 → 124 BPM, +0.0 % · 11A → 4A, clashes");
+}
+
+#[test]
 fn notes_include_the_ignored_second_dash_track() {
     let view = demo().read_playlist(&json!("4")).unwrap();
     let shorts: Vec<&Value> = view["notes"].as_array().unwrap().iter().map(|n| &n["short"]).collect();
@@ -113,6 +140,7 @@ impl Reader for FakeReader {
                     bpm: 124.0,
                     cues,
                     id: title.into(),
+                    key: None,
                 }
             })
             .collect())

@@ -4,6 +4,8 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
+pub use super::key::Key;
+
 /// The `os` the page gets from `start`: it picks ⌘ or Ctrl by it.
 pub const OS: &str = if cfg!(target_os = "macos") {
     "mac"
@@ -50,6 +52,8 @@ pub struct Track {
     pub cues: Vec<Cue>,
     /// The library's own id for the track: the saved set-end line follows it, not a position.
     pub id: String,
+    /// None when not analysed, or spelled in a way `Key::parse` doesn't know.
+    pub key: Option<Key>,
 }
 
 impl Track {

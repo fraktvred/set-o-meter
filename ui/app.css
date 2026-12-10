@@ -110,9 +110,17 @@ select.btn{appearance:none;-webkit-appearance:none;width:150px;justify-content:s
 .fold>div{overflow:hidden;min-height:0}
 .warn{display:grid;grid-template-columns:22px minmax(0,1fr) auto;column-gap:8px;align-items:center;height:22px;border-top:1px solid rgba(248,245,242,.06)}
 .dot{width:6px;height:6px;border-radius:50%;background:#ff9e66;flex:none}
-.tracks{flex:1;min-height:0;overflow:auto;padding:4px 0;white-space:normal;position:relative}
-.row{display:grid;grid-template-columns:5px 0 44px minmax(0,1fr);column-gap:6px;height:17px;align-items:center;padding:0 7px 0 5px;font-family:'Geist Mono',monospace;font-size:11px;color:#c9c4be;transition:color .15s ease-out,background-color .15s ease-out}
-.numbered .row{grid-template-columns:5px 22px 44px minmax(0,1fr)}
+/* overflow-y:scroll keeps the scrollbar's gutter on a short list too, so the column heads above stay over their columns */
+.tracks{flex:1;min-height:0;overflow-x:auto;overflow-y:scroll;padding:4px 0;white-space:normal;position:relative}
+/* key, BPM and step in px, not ch: the column heads above use another font and must keep the same widths */
+.row{display:grid;grid-template-columns:5px 0 44px minmax(0,1fr) 22px 20px 24px;column-gap:6px;height:17px;align-items:center;padding:0 7px 0 5px;font-family:'Geist Mono',monospace;font-size:11px;color:#c9c4be;transition:color .15s ease-out,background-color .15s ease-out}
+.numbered .row{grid-template-columns:5px 22px 44px minmax(0,1fr) 22px 20px 24px}
+.row .r{text-align:right}
+.cols{padding:0 11px 0 1px} /* the well's border, and the scrollbar's 10 px on the right */
+.cols .row{height:15px;font-family:Inter,sans-serif;font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#85807a}
+/* the jump in from the row above: in tempo (the ± column) and in key */
+.smooth{color:#6fd39a}.stretch{color:#e6dc5a}.clash{color:#ff6b78}
+.row.out .smooth,.row.out .stretch,.row.out .clash{color:inherit}
 .row .dot{width:5px;height:5px;background:transparent}
 .row.flag .dot{background:#ff9e66}
 .row .num{color:#85807a;overflow:hidden}

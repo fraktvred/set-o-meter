@@ -4,7 +4,7 @@
 //! parsed whole when opened and kept as the raw attributes the reader needs.
 
 use super::base::{
-    chosen, sort_by_path, sort_cues, user_folder, Cue, FileFilter, Kind, OpenError, Playlist, ReadError, Reader,
+    chosen, sort_by_path, sort_cues, user_folder, Cue, FileFilter, Key, Kind, OpenError, Playlist, ReadError, Reader,
     SetupRow, Track, OS,
 };
 use roxmltree::Node;
@@ -82,6 +82,18 @@ struct RawEntry {
     bpm: Option<String>,
     cues: Vec<RawCue>,
     id: String,
+    key: Option<Key>,
+}
+
+/// MUSICAL_KEY VALUE: 0–11 the major keys C to B by semitone, 12–23 the minor ones (checked against INFO KEY in
+/// traktor-nml-utils' fixtures; Mixxx's importer counts from 1 and is off by one). INFO KEY, Open Key text, stands
+/// in when it is missing.
+fn musical_key(entry: Node, info: Option<Node>) -> Option<Key> {
+    let value = child(entry, "MUSICAL_KEY").and_then(|k| attr(k, "VALUE"));
+    match value.and_then(|v| v.trim().parse::<u8>().ok()).filter(|v| *v < 24) {
+        Some(v) => Some(Key::from_pitch(v % 12, v >= 12)),
+        None => info.and_then(|i| i.attribute("KEY")).and_then(Key::parse),
+    }
 }
 
 impl RawEntry {
@@ -108,6 +120,7 @@ impl RawEntry {
                 })
                 .collect(),
             id: key(entry),
+            key: musical_key(entry, info),
         }
     }
 
@@ -150,6 +163,7 @@ impl RawEntry {
             bpm: float(self.bpm.as_deref()),
             cues,
             id: self.id.clone(),
+            key: self.key,
         }
     }
 }
@@ -347,8 +361,9 @@ mod tests {
 <COLLECTION ENTRIES="3">
 <ENTRY TITLE="Nebelbank" ARTIST="Kalt &amp; Weit">
   <LOCATION DIR="/:Users/:dj/:Music/:" FILE="nebelbank.mp3" VOLUME="Macintosh HD" VOLUMEID="Macintosh HD"></LOCATION>
-  <INFO PLAYTIME="401" PLAYTIME_FLOAT="400.5"></INFO>
+  <INFO PLAYTIME="401" PLAYTIME_FLOAT="400.5" KEY="10m"></INFO>
   <TEMPO BPM="124.000000" BPM_QUALITY="100.000000"></TEMPO>
+  <MUSICAL_KEY VALUE="12"></MUSICAL_KEY>
   <CUE_V2 NAME="AutoGrid" DISPL_ORDER="0" TYPE="4" START="25.0" LEN="0.0" REPEATS="-1" HOTCUE="0"></CUE_V2>
   <CUE_V2 NAME="In" DISPL_ORDER="0" TYPE="0" START="4000.0" LEN="0.0" REPEATS="-1" HOTCUE="0"></CUE_V2>
   <CUE_V2 NAME="Mix in" DISPL_ORDER="0" TYPE="1" START="8000.0" LEN="0.0" REPEATS="-1" HOTCUE="1"></CUE_V2>
@@ -360,7 +375,7 @@ mod tests {
 </ENTRY>
 <ENTRY TITLE="Glass Room" ARTIST="Mira Sol">
   <LOCATION DIR="/:Users/:dj/:Music/:" FILE="glass.m4a" VOLUME="Macintosh HD"></LOCATION>
-  <INFO PLAYTIME="386"></INFO>
+  <INFO PLAYTIME="386" KEY="5d"></INFO>
 </ENTRY>
 </COLLECTION>
 <PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="3">
@@ -418,6 +433,9 @@ mod tests {
         let titles: Vec<&str> = tracks.iter().map(|t| t.title.as_str()).collect();
         assert_eq!(titles, ["Glass Room", "-----", "Nebelbank"]);
         assert_eq!(tracks[0].id, "Macintosh HD/:Users/:dj/:Music/:glass.m4a");
+        // MUSICAL_KEY 12 is C minor; without it, INFO KEY's Open Key 5d is E major
+        let keys: Vec<_> = tracks.iter().map(|t| t.key.map(|k| k.to_string())).collect();
+        assert_eq!(keys, [Some("12B".into()), None, Some("5A".into())]);
     }
 
     #[test]

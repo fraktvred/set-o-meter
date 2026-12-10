@@ -12,7 +12,7 @@ use diesel::sql_types::{BigInt, Double, Nullable, Text};
 use diesel::{QueryableByName, RunQueryDsl};
 
 use super::base::{
-    checked, chosen, iso_datetime, sort_by_path, sort_cues, with_wal, Cue, FileFilter, Kind, OpenError, Playlist,
+    checked, chosen, iso_datetime, sort_by_path, sort_cues, with_wal, Cue, FileFilter, Key, Kind, OpenError, Playlist,
     ReadError, Reader, SetupRow, Track, OS,
 };
 use super::rekordbox_smart::{local_to_utc, where_clause};
@@ -127,6 +127,9 @@ struct ContentRow {
     bpm: Option<f64>,
     #[diesel(sql_type = Nullable<Text>)]
     artist: Option<String>,
+    /// `djmdKey.ScaleName`, e.g. "Am" or "F#m".
+    #[diesel(sql_type = Nullable<Text>)]
+    scale: Option<String>,
 }
 
 #[derive(QueryableByName)]
@@ -281,7 +284,8 @@ impl Reader for RekordboxReader {
         .get_result(&mut self.conn)?;
         let details = "SELECT djmdContent.ID AS id, djmdContent.Title AS title, djmdContent.Length AS length, \
                        djmdContent.BPM AS bpm, \
-                       (SELECT Name FROM djmdArtist WHERE djmdArtist.ID = djmdContent.ArtistID) AS artist \
+                       (SELECT Name FROM djmdArtist WHERE djmdArtist.ID = djmdContent.ArtistID) AS artist, \
+                       (SELECT ScaleName FROM djmdKey WHERE djmdKey.ID = djmdContent.KeyID) AS scale \
                        FROM djmdContent";
         // The ids the cue query looks up, as a subquery.
         let (contents, ids): (Vec<ContentRow>, String) = if playlist.attribute == Some(SMART) {
@@ -315,6 +319,7 @@ impl Reader for RekordboxReader {
                     length: row.length,
                     bpm: row.bpm,
                     artist: row.artist.clone(),
+                    scale: row.scale.clone(),
                 });
             }
             by_id.clear();
@@ -358,6 +363,7 @@ impl Reader for RekordboxReader {
                     bpm: c.bpm.unwrap_or(0.0) / 100.0, // stored as BPM × 100
                     cues: own,
                     id: c.id,
+                    key: c.scale.as_deref().and_then(Key::parse),
                 }
             })
             .collect())
@@ -454,8 +460,9 @@ CREATE TABLE djmdPlaylist (ID VARCHAR(255) PRIMARY KEY, Seq INTEGER, Name VARCHA
 CREATE TABLE djmdSongPlaylist (ID VARCHAR(255) PRIMARY KEY, PlaylistID VARCHAR(255), ContentID VARCHAR(255),
     TrackNo INTEGER, updated_at TEXT);
 CREATE TABLE djmdContent (ID VARCHAR(255) PRIMARY KEY, Title VARCHAR(255), ArtistID VARCHAR(255), Length INTEGER,
-    BPM INTEGER);
+    BPM INTEGER, KeyID VARCHAR(255));
 CREATE TABLE djmdArtist (ID VARCHAR(255) PRIMARY KEY, Name VARCHAR(255));
+CREATE TABLE djmdKey (ID VARCHAR(255) PRIMARY KEY, ScaleName VARCHAR(255));
 CREATE TABLE djmdCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), Kind INTEGER, InMsec INTEGER,
     OutMsec INTEGER, rb_local_deleted INTEGER);
 ";
@@ -478,11 +485,12 @@ CREATE TABLE djmdCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), Kind 
                ('12', 2, 'Friday', 0, '10', NULL, '{date}'),
                ('13', 1, 'Fast', 4, 'root', '{SMART}', '{date}');
              INSERT INTO djmdArtist VALUES ('1', 'Kalt & Weit'), ('2', 'Mira Sol');
+             INSERT INTO djmdKey VALUES ('1', 'Am'), ('2', 'F#m');
              INSERT INTO djmdContent VALUES
-               ('101', 'Nebelbank', '1', 401, 12400),
-               ('102', 'Glass Room', '2', 300, 12800),
-               ('103', '-----', NULL, 0, 0),
-               ('104', 'Kiln', '9', NULL, NULL);
+               ('101', 'Nebelbank', '1', 401, 12400, '1'),
+               ('102', 'Glass Room', '2', 300, 12800, '2'),
+               ('103', '-----', NULL, 0, 0, NULL),
+               ('104', 'Kiln', '9', NULL, NULL, '7');
              INSERT INTO djmdSongPlaylist VALUES
                ('s1', '12', '102', 2, '{date}'),
                ('s2', '12', '103', 3, '{later}'),
@@ -558,9 +566,14 @@ CREATE TABLE djmdCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), Kind 
             ]
         );
         assert_eq!(tracks[1].cues, [Cue::new("Hot cue H", 1.5, false)]);
-        // A track whose artist row is gone, and no length or BPM.
+        let keys: Vec<_> = tracks.iter().map(|t| t.key.map(|k| k.to_string())).collect();
+        assert_eq!(keys, [Some("8A".into()), Some("11A".into()), None]);
+        // A track whose artist and key rows are gone, and no length or BPM.
         let kiln = &reader.tracks("11").unwrap()[0];
-        assert_eq!((kiln.artist.as_str(), kiln.length, kiln.bpm), ("", 0.0, 0.0));
+        assert_eq!(
+            (kiln.artist.as_str(), kiln.length, kiln.bpm, kiln.key),
+            ("", 0.0, 0.0, None)
+        );
         // The smart playlist: BPM above 12500 as stored (pyrekordbox compared the stored BPM × 100).
         let fast: Vec<_> = reader.tracks("13").unwrap().into_iter().map(|t| t.id).collect();
         assert_eq!(fast, ["102"]);

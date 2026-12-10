@@ -3,6 +3,7 @@
 pub mod audio_length;
 pub mod base;
 pub mod engine_dj;
+pub mod key;
 pub mod mixxx;
 pub mod rekordbox;
 pub mod rekordbox_smart;

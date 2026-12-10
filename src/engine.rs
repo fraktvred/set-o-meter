@@ -4,7 +4,7 @@
 //! tracklist) and from the agreed UI design (the 30 s fallback fades and the timing-note wording), which wins where
 //! they differ.
 
-use crate::readers::base::Track;
+use crate::readers::base::{Key, Track};
 
 pub const BEATS_PER_BAR: f64 = 4.0;
 /// Libraries store the length in whole seconds (rekordbox Length, XML TotalTime), so a cue in the file's last second
@@ -504,6 +504,97 @@ pub fn tracklist(timing: &SetTiming, numbered: bool) -> String {
     lines.join("\n")
 }
 
+/// How well a track follows the one before it, in tempo or in key: the tracklist colours each by it. Code tests the
+/// kind; `key` is how the page knows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Jump {
+    Smooth,
+    Stretch,
+    Clash,
+}
+
+impl Jump {
+    pub fn key(self) -> &'static str {
+        match self {
+            Jump::Smooth => "smooth",
+            Jump::Stretch => "stretch",
+            Jump::Clash => "clash",
+        }
+    }
+}
+
+/// Tempo jumps are measured relative to the tempo, so a pitch-fader move counts the same at 90 and at 174 BPM
+/// (user, 2026-12-10: 172 → 174 smooth, 165 → 175 a stretch, 135 → 175 a clash).
+pub const SMOOTH_TEMPO: f64 = 0.025;
+pub const STRETCH_TEMPO: f64 = 0.065;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TempoJump {
+    pub jump: Jump,
+    /// The change in BPM, against the next track played at half or double time when that is closer.
+    pub step: f64,
+    /// 1, or 0.5 / 2 when the next track mixes in at half / double its tempo.
+    pub ratio: f64,
+}
+
+/// The jump from one track's library BPM to the next's (the tempo setting plays no part); None when either has none.
+pub fn tempo_jump(from: f64, to: f64) -> Option<TempoJump> {
+    if from <= 0.0 || to <= 0.0 {
+        return None;
+    }
+    // 1 first: on a tie the plain tempo wins
+    let ratio = [1.0, 0.5, 2.0]
+        .into_iter()
+        .min_by(|a, b| (to * a - from).abs().total_cmp(&(to * b - from).abs()))
+        .expect("three ratios");
+    let step = to * ratio - from;
+    let change = step.abs() / from;
+    let jump = if change <= SMOOTH_TEMPO {
+        Jump::Smooth
+    } else if change <= STRETCH_TEMPO {
+        Jump::Stretch
+    } else {
+        Jump::Clash
+    };
+    Some(TempoJump { jump, step, ratio })
+}
+
+/// On the Camelot wheel: the same key, a neighbour, or the other ring on the same number mix smoothly; two steps, or
+/// one step and the other ring, are a stretch; anything further clashes.
+pub fn key_jump(from: Key, to: Key) -> Jump {
+    let apart = (from.number as i32 - to.number as i32).rem_euclid(12);
+    let steps = apart.min(12 - apart);
+    match (from.minor == to.minor, steps) {
+        (true, 0 | 1) | (false, 0) => Jump::Smooth,
+        (true, 2) | (false, 1) => Jump::Stretch,
+        _ => Jump::Clash,
+    }
+}
+
+/// A row's hover text for its jump in: "145 → 172 BPM, +18.6 % · 5A → 5A, same key". Empty when nothing is known.
+pub fn jump_why(from: &Track, to: &Track) -> String {
+    let mut parts = Vec::new();
+    if let Some(t) = tempo_jump(from.bpm, to.bpm) {
+        let change = format!("{:+.1} %", t.step / from.bpm * 100.0);
+        let how = match t.ratio {
+            r if r < 1.0 => format!("double time, {change}"),
+            r if r > 1.0 => format!("half time, {change}"),
+            _ => change,
+        };
+        parts.push(format!("{} → {} BPM, {how}", format_g(from.bpm), format_g(to.bpm)));
+    }
+    if let (Some(a), Some(b)) = (from.key, to.key) {
+        let how = match key_jump(a, b) {
+            Jump::Smooth if a == b => "same key",
+            Jump::Smooth => "in key",
+            Jump::Stretch => "a stretch",
+            Jump::Clash => "clashes",
+        };
+        parts.push(format!("{a} → {b}, {how}"));
+    }
+    parts.join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     //! The calculation engine on invented tracks. Every name and number here is made up. (test_engine.py)
@@ -920,5 +1011,68 @@ mod tests {
             tracklist(&time_set(&rows[..2]), false),
             "0:00  Osk - Track 0\n6:10  Osk - Track 1"
         );
+    }
+
+    fn tempo(from: f64, to: f64) -> Option<Jump> {
+        tempo_jump(from, to).map(|t| t.jump)
+    }
+
+    #[test]
+    fn tempo_jumps_as_the_user_put_them() {
+        assert_eq!(tempo(172.0, 174.0), Some(Jump::Smooth));
+        assert_eq!(tempo(165.0, 175.0), Some(Jump::Stretch));
+        assert_eq!(tempo(135.0, 175.0), Some(Jump::Clash));
+        // relative: the same 2 BPM is smooth at 128, a stretch at 70
+        assert_eq!(tempo(128.0, 126.0), Some(Jump::Smooth));
+        assert_eq!(tempo(70.0, 72.0), Some(Jump::Stretch));
+        assert_eq!(tempo(0.0, 128.0), None);
+        assert_eq!(tempo(128.0, 0.0), None);
+    }
+
+    #[test]
+    fn half_and_double_time_count_as_the_same_tempo() {
+        let into_double = tempo_jump(87.0, 174.0).unwrap();
+        assert_eq!(
+            (into_double.jump, into_double.step, into_double.ratio),
+            (Jump::Smooth, 0.0, 0.5)
+        );
+        let into_half = tempo_jump(174.0, 86.0).unwrap();
+        assert_eq!(
+            (into_half.jump, into_half.step, into_half.ratio),
+            (Jump::Smooth, -2.0, 2.0)
+        );
+        assert_eq!(tempo_jump(128.0, 130.0).unwrap().step, 2.0);
+    }
+
+    #[test]
+    fn key_jumps_follow_the_camelot_wheel() {
+        let k = |text| Key::parse(text).unwrap();
+        assert_eq!(key_jump(k("8A"), k("8A")), Jump::Smooth);
+        assert_eq!(key_jump(k("8A"), k("9A")), Jump::Smooth);
+        assert_eq!(key_jump(k("12A"), k("1A")), Jump::Smooth); // the wheel wraps
+        assert_eq!(key_jump(k("8A"), k("8B")), Jump::Smooth);
+        assert_eq!(key_jump(k("8A"), k("10A")), Jump::Stretch);
+        assert_eq!(key_jump(k("8A"), k("9B")), Jump::Stretch);
+        assert_eq!(key_jump(k("8A"), k("3A")), Jump::Clash);
+        assert_eq!(key_jump(k("8A"), k("10B")), Jump::Clash);
+    }
+
+    #[test]
+    fn a_rows_jump_is_worded_for_its_hover_text() {
+        let with = |bpm, key: &str| Track {
+            bpm,
+            key: Key::parse(key),
+            ..Track::default()
+        };
+        assert_eq!(
+            jump_why(&with(145.0, "Cm"), &with(172.0, "5A")),
+            "145 → 172 BPM, +18.6 % · 5A → 5A, same key"
+        );
+        assert_eq!(
+            jump_why(&with(87.0, ""), &with(174.0, "8A")),
+            "87 → 174 BPM, double time, +0.0 %"
+        );
+        assert_eq!(jump_why(&with(0.0, "8A"), &with(124.0, "3B")), "8A → 3B, clashes");
+        assert_eq!(jump_why(&with(0.0, ""), &with(124.0, "")), "");
     }
 }

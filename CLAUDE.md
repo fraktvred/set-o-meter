@@ -16,7 +16,7 @@ names, small functions, comments that say why. Record every non-obvious decision
 - The UI is plain HTML, CSS and JS with no framework (`ui/`), unchanged from 1.x, in a Tauri 2 window. Rust answers a
   small API: libraries, playlists, read playlist, settings, the set-end line, a change check, copy tracklist, drives. `notify`
   watches the library. Inter and Geist Mono are bundled locally, never loaded from the web.
-- Readers sit behind one interface (`readers/base.rs`) and return tracks with length, BPM, every cue and playlist
+- Readers sit behind one interface (`readers/base.rs`) and return tracks with length, BPM, key, every cue and playlist
   order. **Readers never write to a library.**
 - The checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
   (`.github/workflows/test.yml` runs them on macOS, Windows and Linux).
@@ -37,6 +37,14 @@ names, small functions, comments that say why. Record every non-obvious decision
 - `ui/app.js` updates the DOM in place. The set-end line is one absolutely placed element that never moves in the DOM
   (moving or rebuilding it during a drag loses pointer capture); the row after it gets a top margin instead.
   `ROW` / `LINE` / `PAD` there must match `.row` / `.line` / `.tracks` in `app.css`.
+- **Key, BPM and ± columns** (user, 2026-12-10, design variant B of the "Tracklist key and BPM jumps" canvas): each
+  row shows its Camelot key, its library BPM and the BPM step in from the row above. The key and the step are coloured
+  by the jump (`.smooth` / `.stretch` / `.clash`); rows past the set end keep key and BPM, uncoloured, with no step.
+  The column heads (`#cols`) sit outside `.tracks`, so `PAD` and the line's geometry are untouched; to keep them over
+  their columns, `.tracks` always shows its scrollbar gutter (`overflow-y:scroll`) and the three columns are px, not
+  `ch` (the heads use another font). The row's hover text adds the jump in words; the bar's hover line kept its time
+  span (variant B's mock-up had replaced it with the jump). The yellow is lemon (`#e6dc5a`), away from the timing
+  notes' orange. The new row fields come last, and the golden replay drops them (`without_new_row_fields`).
 - A view hidden with `display:none` restarts its CSS animations when shown again, so an old "+5:34" delta would
   replay: `renderSet` clears it when there is no new one.
 - **The window** gives the page the design's 400 × 820 on every system; the title bar comes on top (minimum page
@@ -116,6 +124,11 @@ names, small functions, comments that say why. Record every non-obvious decision
 - **Target estimate:** if the set already reaches the target, the track it crosses on; otherwise extrapolate from the
   average time each track adds after overlaps. Shown as "~39 tracks · ~29 more needed": the total, then the gap to
   the set as it stands (user, 2026-12-04, replacing the design's "drag the line down N tracks").
+- **Jumps** (`engine::Jump`, user 2026-12-10): how each track follows the one above it. Tempo, from the library BPM
+  (the tempo setting plays no part), relative: up to 2.5 % smooth, up to 6.5 % a stretch, more a clash (172 → 174,
+  165 → 175, 135 → 175 are the user's examples, pinned in tests); half or double time counts as the same tempo. Key,
+  on the Camelot wheel: the same number, a neighbour, or the other ring on the same number are smooth; two steps, or
+  one step and the other ring, a stretch; else a clash. A side without a BPM or key has no jump.
 
 The engine is `engine.rs`: pure functions over reader `Track`s, all times in seconds, every UI number comes from it.
 Where the original CLI and the agreed design differ (fallback fades, no-length tracks, a `-----` first meaning an empty
@@ -147,6 +160,17 @@ say "Hot cue 1–8", so a map survives a switch between them.
 **Memory cues are not read in v1** (user, 2026-12-04, after trying them): they have no slot, so they could only be
 named by position, and adding one before the mix-in shifts every number without any timing note. DJs use them as
 bar markers more than as fade points.
+
+**Keys** (`readers/key.rs`): every reader turns its program's key into a `Key` (a Camelot number and ring), shown as
+Camelot. `Key::parse` reads Camelot, Open Key and note names; anything else is no key, as a wrong key would colour a
+jump wrongly. rekordbox: `djmdContent.KeyID` → `djmdKey.ScaleName` ("Am", "F#m"; every key of a real library parsed,
+2026-12-10); XML: `TRACK Tonality`, the same text (not yet compared against a real export). Traktor: `MUSICAL_KEY VALUE` 0–11 the major keys C–B by
+semitone, 12–23 the minor ones (checked against `INFO KEY` in traktor-nml-utils' fixtures; Mixxx's importer counts from
+1 and is off by one), else `INFO KEY` (Open Key). Mixxx: `library.key_id`, keys.proto's ChromaticKey (1–12 major C–B,
+13–24 minor, 0 none); the `key` text keeps any tag's notation. Engine DJ: `Track.key`, libdjinterop's `musical_key`
+(0 C, 1 Am, 2 G, 3 Em … 23 Dm; NULL none). Serato 3: the database's `tkey` text. Serato 4/5: `asset.key` text, else
+`asset.key_value` (0–11 Camelot 1A–12A, 12–23 1B–12B, -1 none; from two third-party readers, not from Serato).
+**Untested on real libraries:** every program's keys but rekordbox's.
 
 - **rekordbox 6/7** (`readers/rekordbox.rs`): rbox finds `master.db` (from rekordbox's own settings, newest installed
   major 7 or 6 names the software) and unlocks it with the key it carries, so no key download and no internet are

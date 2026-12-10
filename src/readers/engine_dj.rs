@@ -7,8 +7,17 @@
 
 use super::base::{
     checked, chosen, iso_utc, open_sqlite, sort_by_path, sort_cues, sql_number, sql_text, user_folder, with_wal, Cue,
-    FileFilter, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
+    FileFilter, Key, Kind, OpenError, Playlist, ReadError, Reader, SetupRow, Track, OS,
 };
+
+/// `Track.key`, libdjinterop's `musical_key` (0–23, NULL none): round the circle of fifths from C major, each major
+/// key followed by its relative minor (0 C, 1 Am, 2 G, 3 Em … 23 Dm), so a pair shares a Camelot number.
+fn musical_key(value: i64) -> Option<Key> {
+    if !(0..24).contains(&value) {
+        return None;
+    }
+    Key::camelot((value / 2 + 7) % 12 + 1, value % 2 == 1)
+}
 use rusqlite::types::ValueRef;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -296,6 +305,7 @@ impl Reader for EngineReader {
                     bpm,
                     cues: Vec::new(),
                     id: id.to_string(),
+                    key: t.get::<_, Option<i64>>("key").ok().flatten().and_then(musical_key),
                 };
                 Ok((id, track))
             })?
@@ -404,7 +414,8 @@ CREATE TABLE PlaylistEntity (id INTEGER PRIMARY KEY, listId INTEGER, trackId INT
                              nextEntityId INTEGER, membershipReference INTEGER);
 ";
     const TRACK: &str =
-        "id INTEGER PRIMARY KEY, length INTEGER, bpm INTEGER, bpmAnalyzed REAL, title TEXT, artist TEXT, filename TEXT";
+        "id INTEGER PRIMARY KEY, length INTEGER, bpm INTEGER, bpmAnalyzed REAL, title TEXT, artist TEXT, filename TEXT, \
+         key INTEGER";
 
     fn qcompress(raw: &[u8]) -> Vec<u8> {
         let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
@@ -483,9 +494,10 @@ CREATE TABLE PlaylistEntity (id INTEGER PRIMARY KEY, listId INTEGER, trackId INT
                 None => (vec![], vec![]),
             };
             let analysed = if i == 1 { Some(123.9) } else { None };
+            let key = if i == 1 { Some(23) } else { None }; // D minor
             c.execute(
-                "INSERT INTO Track (id, length, bpm, bpmAnalyzed, title, artist) VALUES (?, ?, 124, ?, ?, ?)",
-                rusqlite::params![i, length, analysed, title, artist],
+                "INSERT INTO Track (id, length, bpm, bpmAnalyzed, title, artist, key) VALUES (?, ?, 124, ?, ?, ?, ?)",
+                rusqlite::params![i, length, analysed, title, artist, key],
             )
             .unwrap();
             if schema == 2 {
@@ -568,6 +580,10 @@ CREATE TABLE PlaylistEntity (id INTEGER PRIMARY KEY, listId INTEGER, trackId INT
                 nebelbank.id.as_str(),
             );
             assert_eq!(about, ("Kalt & Weit", 401.0, 123.9, "1"));
+            assert_eq!(
+                (nebelbank.key.map(|k| k.to_string()), glass.key),
+                (Some("7A".into()), None)
+            );
             let cues: Vec<(&str, f64)> = nebelbank.cues.iter().map(|c| (c.name.as_str(), c.at)).collect();
             assert_eq!(
                 cues,
@@ -581,6 +597,18 @@ CREATE TABLE PlaylistEntity (id INTEGER PRIMARY KEY, listId INTEGER, trackId INT
             // no analysed BPM: the tag's
             assert!(glass.cues.is_empty() && end.cues.is_empty() && glass.bpm == 124.0);
         }
+    }
+
+    #[test]
+    fn keys_follow_libdjinterops_musical_key() {
+        let names = [
+            "C", "Am", "G", "Em", "D", "Bm", "A", "F#m", "E", "Dbm", "B", "Abm", "F#", "Ebm", "Db", "Bbm", "Ab", "Fm",
+            "Eb", "Cm", "Bb", "Gm", "F", "Dm",
+        ];
+        for (value, name) in names.iter().enumerate() {
+            assert_eq!(musical_key(value as i64), Key::parse(name), "{value}");
+        }
+        assert_eq!((musical_key(-1), musical_key(24)), (None, None));
     }
 
     #[test]

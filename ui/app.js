@@ -249,9 +249,15 @@ const lineResetText = (name, hasMarker) => 'The track your set ended after, ' + 
   (hasMarker ? 'the <span class="m">-----</span> track.' : 'the end.');
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+// "+27", "−1"; a step that rounds to nothing is ±0
+const fmtStep = s => { const n = Math.round(s); return n === 0 ? '±0' : (n > 0 ? '+' : '−') + Math.abs(n); };
+
 function buildRows() {
-  $('rows').innerHTML = S.view.rows.map((r, i) =>
-    `<div class="row" data-i="${i}" title="${r.why ? esc('Timed without cues: ' + r.why) : ''}"><span class="dot"></span><span class="num"></span><span class="time"></span><span class="name">${esc(r.name)}</span></div>`).join('');
+  $('rows').innerHTML = S.view.rows.map((r, i) => {
+    const title = [r.why && 'Timed without cues: ' + r.why, r.jump].filter(Boolean).join('\n');
+    return `<div class="row" data-i="${i}" title="${esc(title)}"><span class="dot"></span><span class="num"></span><span class="time"></span><span class="name">${esc(r.name)}</span>` +
+      `<span class="r ${r.keyJump || ''}">${esc(r.key || '—')}</span><span class="r">${r.bpm ? Math.round(r.bpm) : '—'}</span><span class="r ${r.tempoJump || ''}"></span></div>`;
+  }).join('');
 }
 
 function renderSet() {
@@ -357,13 +363,15 @@ function renderWarns() {
 
 function updateRows() {
   const v = S.view, cut = S.cut, numbered = !!S.settings.numbered;
-  $('rows').classList.toggle('numbered', numbered);
+  $('rows').classList.toggle('numbered', numbered); $('cols').classList.toggle('numbered', numbered);
   $('rows').querySelectorAll('.row').forEach((el, i) => {
     const r = v.rows[i], inSet = i < cut;
     el.classList.toggle('out', !inSet); el.classList.toggle('flag', inSet && !!r.why);
     el.classList.toggle('gap', i === cut); el.classList.toggle('hov', inSet && S.hov === i);
     el.children[1].textContent = numbered ? i + 1 + '.' : '';
     el.children[2].textContent = inSet ? fmt(r.start) : '';
+    // past the line nothing is mixed in, so no step; the key and BPM stay, uncoloured (.row.out)
+    el.children[6].textContent = inSet && r.tempoStep != null ? fmtStep(r.tempoStep) : '';
   });
   const line = $('line');
   line.style.top = PAD + cut * ROW + 'px';
