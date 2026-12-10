@@ -307,7 +307,7 @@ function renderBar() {
 function renderHover() {
   const v = S.view, h = S.hov, row = h != null && h < v.cut ? v.rows[h] : null, ghost = h != null && h >= v.cut && h < v.cut + v.more;
   $('underTarget').hidden = !!(row || ghost); $('underHover').hidden = !(row || ghost);
-  if (row) { $('hovNum').textContent = h + 1; $('hovName').textContent = row.name; $('hovNote').textContent = row.why ? row.short : ''; $('hovSpan').textContent = fmt(row.start) + '–' + fmt(row.end); }
+  if (row) { $('hovNum').textContent = h + 1; $('hovName').textContent = row.name; $('hovNote').textContent = row.why ? row.short : ''; $('hovSpan').textContent = fmt(row.start) + '–' + fmt(row.end) + ' · ' + fmt(row.end - row.start) + (row.end - row.start < 3600 ? ' min' : ' h'); }
   if (ghost) { $('hovNum').textContent = '~' + (h + 1); $('hovName').textContent = 'A track you still need to add'; $('hovNote').textContent = ''; $('hovSpan').textContent = '~' + fmt(v.per); }
 }
 
