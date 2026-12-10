@@ -1,18 +1,33 @@
 //! The Drives menu's eject helper (macOS only; no 1.x original). rekordbox keeps tracks it once read open on a USB
 //! stick, loaded on a deck or not, so neither rekordbox nor Finder ejects the stick while rekordbox runs (user,
-//! 2026-12-10). A forced unmount still writes out everything already written; only programs reading from the stick
-//! lose their files. So the helper forces an eject only when no file on the volume is open for writing.
+//! 2026-12-10). A forced unmount still writes out everything already written; only programs with files open lose
+//! them. So the helper forces an eject only when nothing is being written to the volume right now.
 //! Checked 2026-12-10 on a FAT32 stick with rekordbox 7 running: it let go of the files and kept running.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
+
+/// How long a file open for writing must have been left alone to count as idle. rekordbox keeps the stick's own
+/// library (`exportLibrary.db`, `exportSyncCore.db`: SQLite, WAL) open for writing while the stick is in, but writes
+/// it only when plugged in or exporting; an export changes files every moment, so it is caught.
+pub const IDLE: Duration = Duration::from_secs(10);
 
 /// A file some program has open on a volume.
 #[derive(Debug, PartialEq)]
 pub struct OpenFile {
     pub program: String,
     pub path: String,
-    pub writing: bool,
+    pub for_writing: bool,
+}
+
+/// The files open for writing that changed within `IDLE`. A file whose time can't be read counts as written.
+pub fn being_written(open: &[OpenFile]) -> Vec<&OpenFile> {
+    let recent = |path: &str| {
+        let changed = std::fs::metadata(path).and_then(|m| m.modified());
+        changed.map_or(true, |t| t.elapsed().map_or(true, |age| age < IDLE))
+    };
+    open.iter().filter(|f| f.for_writing && recent(&f.path)).collect()
 }
 
 /// The mounted volumes; the startup disk's entry in /Volumes is a symlink and is left out.
@@ -52,11 +67,11 @@ pub fn parse_lsof(out: &str) -> Vec<OpenFile> {
             Some('f') => files.push(OpenFile {
                 program: program.clone(),
                 path: String::new(),
-                writing: false,
+                for_writing: false,
             }),
             Some('a') => {
                 if let Some(f) = files.last_mut() {
-                    f.writing = value.contains(['w', 'u']);
+                    f.for_writing = value.contains(['w', 'u']);
                 }
             }
             Some('n') => {

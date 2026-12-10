@@ -1,13 +1,34 @@
 //! The eject helper's readers of lsof and diskutil output (invented volumes and files).
 
-use set_o_meter::eject::{describe, parse_lsof, part_of_whole, OpenFile};
+use set_o_meter::eject::{being_written, describe, parse_lsof, part_of_whole, OpenFile, IDLE};
 
-fn open(program: &str, path: &str, writing: bool) -> OpenFile {
+fn open(program: &str, path: &str, for_writing: bool) -> OpenFile {
     OpenFile {
         program: program.into(),
         path: path.into(),
-        writing,
+        for_writing,
     }
+}
+
+#[test]
+fn only_files_open_for_writing_and_changed_just_now_count_as_being_written() {
+    let dir = std::env::temp_dir().join(format!("set-o-meter-eject-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (fresh, idle) = (dir.join("fresh.db"), dir.join("idle.db"));
+    std::fs::write(&fresh, b"x").unwrap();
+    let file = std::fs::File::create(&idle).unwrap();
+    file.set_modified(std::time::SystemTime::now() - IDLE * 2).unwrap();
+    let path = |p: &std::path::Path| p.to_str().unwrap().to_string();
+    let files = [
+        open("DJApp", &path(&fresh), true),
+        open("DJApp", &path(&idle), true),
+        open("DJApp", &path(&fresh), false),
+        open("DJApp", &path(&dir.join("gone.db")), true),
+    ];
+    let written: Vec<String> = being_written(&files).iter().map(|f| f.path.clone()).collect();
+    // a file whose time can't be read counts as written, to be safe
+    assert_eq!(written, [path(&fresh), path(&dir.join("gone.db"))]);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

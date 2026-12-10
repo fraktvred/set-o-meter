@@ -241,8 +241,10 @@ bar markers more than as fade points.
 - **Drives menu (macOS only, user 2026-12-10):** rekordbox keeps tracks it once read open on a USB stick (on a deck or
   not), so neither it nor Finder ejects the stick while rekordbox runs. The menu bar's Drives menu (`drives` in
   `main.rs`, the logic in `eject.rs`) tries a plain `diskutil eject`; if programs hold the volume, it lists their files
-  (`lsof` on the mount point) and offers `diskutil unmount force` plus an eject, refused if any file is open for
-  writing or lsof sees no holder (another user's process). A forced unmount still writes out what was written; only
+  (`lsof` on the mount point) and offers `diskutil unmount force` plus an eject, refused if a file open for writing
+  changed in the last 10 s (`IDLE`) or lsof sees no holder (another user's process). "Open for writing" alone is not
+  enough: rekordbox keeps the stick's own library (`exportLibrary.db`, `exportSyncCore.db`, SQLite in WAL mode) open
+  read-write as long as the stick is in, and writes it only when plugged in or exporting. A forced unmount still writes out what was written; only
   readers lose their files. rekordbox 7 survived it (checked 2026-12-10). It lives in the menu bar so the page keeps
   the agreed design. rekordbox can't be told to unload a deck: it has no scripting dictionary.
 - **Windows and Linux** are written for but never run by hand; `.github/workflows/test.yml` runs the checks on all

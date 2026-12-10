@@ -210,7 +210,7 @@ mod drives {
         }
     }
 
-    /// Ejects as Finder does; if programs hold the volume, forces it after asking, unless one of them is writing.
+    /// Ejects as Finder does; if programs hold the volume, forces it after asking, unless one is writing now.
     fn eject_drive(app: &AppHandle, volume: &Path) {
         let name = name(volume);
         let tell = |text: String| {
@@ -228,18 +228,24 @@ mod drives {
         if open.is_empty() {
             return tell(reason);
         }
-        let writing: Vec<&eject::OpenFile> = open.iter().filter(|f| f.writing).collect();
-        if !writing.is_empty() {
-            return tell(format!(
-                "A program is writing to it. Wait until it's done, then try again.\n\n{}",
-                eject::describe(&writing)
-            ));
+        let busy = |open: &[eject::OpenFile]| {
+            let writing = eject::being_written(open);
+            (!writing.is_empty()).then(|| {
+                format!(
+                    "A program is writing to it. Wait until it's done, then try again.\n\n{}",
+                    eject::describe(&writing)
+                )
+            })
+        };
+        if let Some(text) = busy(&open) {
+            return tell(text);
         }
         let all: Vec<&eject::OpenFile> = open.iter().collect();
         let text = format!(
-            "These programs still have files open on it:\n\n{}\n\nThey only read from it, so nothing on it is lost. \
-             A track playing from it stops.",
-            eject::describe(&all)
+            "These programs still have files open on it:\n\n{}\n\nNothing was written to it in the last {} seconds, \
+             so nothing on it is lost. A track playing from it stops.",
+            eject::describe(&all),
+            eject::IDLE.as_secs()
         );
         let go = app
             .dialog()
@@ -248,6 +254,10 @@ mod drives {
             .buttons(MessageDialogButtons::OkCancelCustom("Eject".into(), "Cancel".into()))
             .blocking_show();
         if go {
+            // an export may have started while the dialog was open
+            if let Some(text) = busy(&eject::open_files(volume)) {
+                return tell(text);
+            }
             if let Err(reason) = eject::force_eject(volume) {
                 tell(reason);
             }
