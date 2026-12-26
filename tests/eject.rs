@@ -34,10 +34,11 @@ fn only_files_open_for_writing_and_changed_just_now_count_as_being_written() {
     // a file whose time can't be read counts as written, to be safe
     assert_eq!(written, [path(&fresh), path(&dir.join("gone.db"))]);
     // Windows' sign of writing: any file on the drive changed lately, in a subfolder too
+    let moved = dir.join("sub").join("fresh.db"); // joined twice: "sub/fresh.db" keeps its slash on Windows
     std::fs::create_dir_all(dir.join("sub")).unwrap();
-    std::fs::rename(&fresh, dir.join("sub/fresh.db")).unwrap();
+    std::fs::rename(&fresh, &moved).unwrap();
     let lately: Vec<String> = changed_lately(&dir).into_iter().map(|f| f.path).collect();
-    assert_eq!(lately, [path(&dir.join("sub/fresh.db"))]);
+    assert_eq!(lately, [path(&moved)]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

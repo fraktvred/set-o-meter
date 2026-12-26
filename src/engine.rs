@@ -247,7 +247,7 @@ pub fn tempo_scale(track: &Track, s: &Settings) -> f64 {
 }
 
 fn bars(bars: f64, track: &Track) -> Option<f64> {
-    (track.bpm > 0.0).then(|| bars * BEATS_PER_BAR * 60.0 / track.bpm)
+    (track.bpm > 0.0).then_some(bars * BEATS_PER_BAR * 60.0 / track.bpm)
 }
 
 /// B and C for fades of `fade` seconds inside A–D, each at most half of it.
