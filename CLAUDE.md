@@ -126,7 +126,8 @@ names, small functions, comments that say why. Record every non-obvious decision
 - **Timing notes** have a kind (`engine::Note`) and a wording (`Timed::why`). Code, Rust or JS, tests the kind, never
   the wording; the short fold-out labels are `Note::short`. A note in the fold-out is a button that scrolls the
   tracklist to its row (user, 2026-12-26).
-- **Tempo:** original, fixed BPM, or shift %. Every time in a track scales by the same factor.
+- **Tempo:** original, fixed BPM, or shift %. Every time in a track scales by the same factor. A track without a BPM
+  can't follow a fixed one: it plays at its own tempo, with a timing note (user, 2026-12-26).
 - **The set end:** the first track whose title is only dashes (`-----`) ends the set. It is never a row and never
   counted. A second one is ignored with a timing note. The user can drag the line elsewhere; that is remembered per
   playlist.

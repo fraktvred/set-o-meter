@@ -88,6 +88,9 @@ impl Note {
     }
 }
 
+/// Added to a track's note when the fixed BPM can't apply to it.
+const OWN_TEMPO: &str = "no BPM, plays at its own tempo";
+
 /// A playlist note, not a track's: see `Entries`.
 pub const SECOND_END: &str = "Second set end marker, ignored: the first one wins";
 
@@ -240,7 +243,7 @@ pub fn tempo_scale(track: &Track, s: &Settings) -> f64 {
     if s.tempo == TempoMode::Shift && s.shift_percent > -100.0 {
         return 1.0 / (1.0 + s.shift_percent / 100.0);
     }
-    1.0 // shortcut: a track without BPM plays at its own length under fixed BPM; flag it if users trip on it
+    1.0 // original tempo, or a fixed BPM on a track without one, which `resolve` notes
 }
 
 fn bars(bars: f64, track: &Track) -> Option<f64> {
@@ -369,6 +372,14 @@ pub fn resolve(track: &Track, s: &Settings) -> Timed {
         CueMode::StartEnd => resolve_start_end(track, s),
         CueMode::None => resolve_none(track, s),
     };
+    if s.tempo == TempoMode::Fixed && track.bpm <= 0.0 {
+        // A track with a note already keeps its kind: a row has one.
+        t.note.get_or_insert(Note::NoBpm);
+        if !t.why.is_empty() {
+            t.why.push_str("; ");
+        }
+        t.why.push_str(OWN_TEMPO);
+    }
     let k = tempo_scale(track, s);
     (t.a, t.b, t.c, t.d) = (t.a * k, t.b * k, t.c * k, t.d * k);
     t
@@ -889,6 +900,35 @@ mod tests {
         );
         assert!(approx(t.d, 416.0 * 124.0 / 128.0));
         assert!(approx(t.b, 32.0 * 124.0 / 128.0));
+    }
+
+    #[test]
+    fn fixed_bpm_notes_a_track_it_cannot_apply_to() {
+        let fixed = Settings {
+            tempo: TempoMode::Fixed,
+            ..fade()
+        };
+        let marks = [Some(0.0), Some(32.0), Some(384.0), Some(416.0)];
+        let no_bpm = cued_with("Rust Choir", 420.0, marks, 0.0, false);
+        let t = resolve(&no_bpm, &fixed);
+        assert_eq!(
+            (t.d, t.note, t.why.as_str()),
+            (416.0, Some(Note::NoBpm), "no BPM, plays at its own tempo")
+        );
+        assert_eq!(resolve(&no_bpm, &fade()).note, None); // the other tempos don't need a BPM
+        assert_eq!(
+            resolve(&cued_with("Rust Choir", 420.0, marks, 124.0, false), &fixed).note,
+            None
+        );
+        // a note it already has keeps its kind and gains the wording
+        let t = resolve(&track("Moth Light", "Tessel", 344.0, 0.0), &fixed);
+        assert_eq!(
+            (t.note, t.why.as_str()),
+            (
+                Some(Note::NoCues),
+                "whole track, 30 s fades; no BPM, plays at its own tempo"
+            )
+        );
     }
 
     #[test]
