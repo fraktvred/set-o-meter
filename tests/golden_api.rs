@@ -17,11 +17,11 @@ impl Shell for Recorder {
     }
 }
 
-/// What 1.x never answered, wherever it sits: the row fields for key, BPM and the jumps between tracks (left out of
-/// every `rows`), the settings for them, what a reload found gone or moved, and where the line would fill the target
+/// What 1.x never answered, wherever it sits: the row fields for key, BPM, the jumps and the mixes between tracks (left
+/// out of every `rows`), the settings for them, what a reload found gone or moved, and where the line would fill the target
 /// (names nothing else uses).
 fn without_new_fields(answer: &mut Value) {
-    const NEW_ROW: [&str; 6] = ["key", "bpm", "keyJump", "tempoJump", "tempoStep", "jump"];
+    const NEW_ROW: [&str; 7] = ["key", "bpm", "keyJump", "tempoJump", "tempoStep", "jump", "mixIn"];
     const NEW_ANYWHERE: [&str; 5] = ["showKeyBpm", "keyNotation", "removed", "reordered", "fill"];
     match answer {
         Value::Object(map) => {

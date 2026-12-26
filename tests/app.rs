@@ -59,6 +59,8 @@ fn every_row_carries_its_key_bpm_and_the_jump_in_from_the_row_above() {
         .all(|r| r["tempoJump"] == s && r["tempoStep"] == json!(0.0)));
     assert_eq!(rows[0]["jump"], "");
     assert_eq!(rows[6]["jump"], "124 → 124 BPM, +0.0 % · 11A → 4A, clashes");
+    // the mix in: the shorter of the 32 s fade out above and the fade in here (32 s, then 24 s for the fourth row)
+    assert_eq!(column("mixIn")[..4], [n, json!(32.0), json!(32.0), json!(24.0)]);
 }
 
 #[test]

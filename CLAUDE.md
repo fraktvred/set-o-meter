@@ -44,7 +44,8 @@ names, small functions, comments that say why. Record every non-obvious decision
   by the jump (`.smooth` / `.stretch` / `.clash`); rows past the set end keep key and BPM, uncoloured, with no step.
   The column heads (`#cols`) sit outside `.tracks`, so `PAD` and the line's geometry are untouched; to keep them over
   their columns, `.tracks` always shows its scrollbar gutter (`overflow-y:scroll`) and the three columns are px, not
-  `ch` (the heads use another font). The row's hover text adds the jump in words; the bar's hover line kept its time
+  `ch` (the heads use another font). The row's hover text adds the length of the mix in (`mixIn`, user
+  2026-12-26) and the jump in words; the bar's hover line kept its time
   span (variant B's mock-up had replaced it with the jump). The yellow is lemon (`#e6dc5a`), away from the timing
   notes' orange. The new row fields and the two settings come last, and the golden replay drops them
   (`without_new_fields`).

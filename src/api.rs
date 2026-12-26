@@ -102,6 +102,9 @@ struct ViewRow {
     tempo_step: Option<f64>,
     /// The jump's hover text (`engine::jump_why`).
     jump: String,
+    /// Seconds this track overlaps the row above; None for the first row.
+    #[serde(rename = "mixIn")]
+    mix_in: Option<f64>,
 }
 
 /// A row of the timing-notes fold-out.
@@ -337,6 +340,7 @@ impl State {
                     tempo_jump: tempo.map(|j| j.jump.key()),
                     tempo_step: tempo.map(|j| j.step),
                     jump: before.map_or(String::new(), |b| engine::jump_why(b, &t.track, notation)),
+                    mix_in: i.checked_sub(1).map(|b| everything.rows[b].overlap),
                 }
             })
             .collect();

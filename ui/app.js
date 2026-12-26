@@ -268,7 +268,8 @@ const fmtStep = s => { const n = Math.round(s); return n === 0 ? '±0' : (n > 0 
 
 function buildRows() {
   $('rows').innerHTML = S.view.rows.map((r, i) => {
-    const title = [r.why && 'Timed without cues: ' + r.why, r.jump].filter(Boolean).join('\n');
+    const mix = r.mixIn == null ? '' : Math.round(r.mixIn) ? 'Mixes in over ' + fmt(r.mixIn) : 'No overlap with the track before';
+    const title = [r.why && 'Timed without cues: ' + r.why, mix, r.jump].filter(Boolean).join('\n');
     return `<div class="row" data-i="${i}" title="${esc(title)}"><span class="dot"></span><span class="num"></span><span class="time"></span><span class="name">${esc(r.name)}</span>` +
       `<span class="r ${r.keyJump || ''}">${esc(r.key || '—')}</span><span class="r">${r.bpm ? Math.round(r.bpm) : '—'}</span><span class="r ${r.tempoJump || ''}"></span></div>`;
   }).join('');
