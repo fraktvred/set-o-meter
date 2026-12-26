@@ -3,6 +3,16 @@
 Each release's section here becomes the top of its GitHub release notes, which show every line break as written:
 keep each entry on one line.
 
+## 2.2.0 (2026-12-26)
+
+- **End the set at your target.** Pick a set length and "End after track 16" moves the set-end line to the track that reaches it, using the real tracks in your playlist. Reset puts the line back.
+- **Click a timing note** to jump to its track in the tracklist. A long list of notes now scrolls, so the tracklist stays in view.
+- **A playlist that can't be read says so,** with the reason and a way on. Before, the last playlist's length could stay on screen under the new playlist's name.
+- After an edit in your DJ software, the "Updated" note also names a removed track, or says that the order changed.
+- Hover a track to see how long it mixes with the one before.
+- With a fixed BPM, tracks without a BPM get a timing note: they play at their own tempo.
+- Settings shows the version, with a link to the releases page.
+
 ## 2.1.0 (2026-12-10)
 
 - **Key and BPM in the tracklist.** Each track shows its key and BPM from your DJ software, plus the BPM change from the track before. Green mixes smoothly, yellow is a stretch, red clashes, in tempo and in key (Camelot wheel). Hover a track to read the jump in words.
