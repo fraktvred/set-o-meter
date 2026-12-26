@@ -109,6 +109,10 @@ select.btn{appearance:none;-webkit-appearance:none;width:150px;justify-content:s
 .fold.open{grid-template-rows:1fr}
 .fold>div{overflow:hidden;min-height:0}
 .warn{display:grid;grid-template-columns:22px minmax(0,1fr) auto;column-gap:8px;align-items:center;height:22px;border-top:1px solid rgba(248,245,242,.06)}
+/* six notes in the pocket window, then it scrolls: a long list left no room for the tracklist its notes lead to */
+#warns{max-height:max(66px,16vh);overflow-y:auto}.warn{flex:none}
+button.warn{width:100%;padding:0;border-width:1px 0 0;background:transparent;text-align:left}button.warn:hover{background:#1b1f27}
+button.warn:focus-visible{outline-offset:-1px} /* the fold clips an outline outside the row */
 .dot{width:6px;height:6px;border-radius:50%;background:#ff9e66;flex:none}
 /* overflow-y:scroll keeps the scrollbar's gutter on a short list too, so the column heads above stay over their columns */
 .tracks{flex:1;min-height:0;overflow-x:auto;overflow-y:scroll;padding:4px 0;white-space:normal;position:relative}

@@ -369,8 +369,12 @@ function renderWarns() {
   if (!notes.length) return;
   const cueOnly = notes.every(w => w.note === 'noCues' || w.note === 'noEnd');
   $('warnSummary').textContent = cueOnly ? plural(notes.length, 'track', 'tracks') + ' timed without cues' : plural(notes.length, 'timing note', 'timing notes');
-  $('warns').innerHTML = notes.map(w => `<div class="warn" title="${esc(w.why)}"><span class="m" style="font-size:11px;color:#85807a;text-align:right">${esc(w.num)}</span><span class="ellipsis" style="color:#c9c4be">${esc(w.name)}</span><span style="font-size:11px;color:#ff9e66;white-space:nowrap">${esc(w.short)}</span></div>`).join('');
-  $('fold').classList.toggle('open', S.warnOpen); $('fold').setAttribute('aria-hidden', String(!S.warnOpen));
+  // A note about a track is a button to its row; the ignored second ----- has no row, so no number either.
+  $('warns').innerHTML = notes.map(w => {
+    const tag = +w.num ? 'button' : 'div', row = +w.num ? ` data-i="${w.num - 1}"` : '';
+    return `<${tag} class="warn"${row} title="${esc(w.why)}"><span class="m" style="font-size:11px;color:#85807a;text-align:right">${esc(w.num)}</span><span class="ellipsis" style="color:#c9c4be">${esc(w.name)}</span><span style="font-size:11px;color:#ff9e66;white-space:nowrap">${esc(w.short)}</span></${tag}>`;
+  }).join('');
+  $('fold').classList.toggle('open', S.warnOpen); $('fold').inert = !S.warnOpen; // inert: no tabbing into a closed fold
   $('warnBtn').setAttribute('aria-expanded', String(S.warnOpen));
   $('chev').style.transform = S.warnOpen ? 'rotate(180deg)' : '';
 }
@@ -425,6 +429,13 @@ function scrollToLine(center) {
   if (center) w.scrollTop = top - w.clientHeight / 2;
   else if (top < w.scrollTop) w.scrollTop = top;
   else if (top + LINE > w.scrollTop + w.clientHeight) w.scrollTop = top + LINE - w.clientHeight;
+}
+// A timing note's row: it sits above the line (notes are for tracks in the set), so its place is i rows down.
+function goToRow(i) {
+  const w = $('tracks');
+  w.scrollTop = PAD + i * ROW + ROW / 2 - w.clientHeight / 2;
+  S.flip = S.flip === '1' ? '2' : '1'; // as in showUpdated, so the glow replays
+  $('rows').querySelectorAll('.row').forEach((el, j) => replay(el, 'band', j === i ? S.flip : ''));
 }
 // Runs on every pointer move and on a timer, so holding the pointer at an edge keeps scrolling.
 function dragTick() {
@@ -763,6 +774,11 @@ function wire() {
     if (e.key === 'Escape') { e.target.value = S.settings.target; e.target.blur(); }
   };
   $('warnBtn').onclick = () => { S.warnOpen = !S.warnOpen; renderWarns(); };
+  // Pointing at a note (or tabbing to it) marks its row and bar block, like hovering either; a click scrolls to the row.
+  const warns = $('warns'), noteRow = e => { const el = e.target.closest('.warn[data-i]'); return el ? +el.dataset.i : null; };
+  warns.onclick = e => { const i = noteRow(e); if (i != null) goToRow(i); };
+  warns.onpointerover = e => setHov(noteRow(e)); warns.onpointerleave = () => setHov(null);
+  warns.addEventListener('focusin', e => setHov(noteRow(e))); warns.addEventListener('focusout', () => setHov(null));
   $('reset').onclick = () => { api().set_line(null); requestView(null); };
   $('numbered').onclick = async () => { await saveSettings({ numbered: !S.settings.numbered }); renderSet(); };
   $('copy').onclick = copy;
