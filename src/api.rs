@@ -131,6 +131,9 @@ struct View {
     crosses_at: Option<f64>,
     more: i64,
     notes: Vec<NoteRow>,
+    // Not in 1.x's answers, so last, as in `ViewRow`.
+    /// Where the line would go to end the set at the target; None when the whole playlist doesn't reach it.
+    fill: Option<i64>,
 }
 
 /// `read_playlist`'s answer: the view, then what only a fresh read knows.
@@ -307,6 +310,11 @@ impl State {
         // A row's start doesn't depend on where the set ends, so every row gets one: the page can show the times of
         // rows a drag brings into the set before this call answers. `end` (after the outgoing overlap) is in-set only.
         let everything = engine::time_set(&timed);
+        // The set's own crossing track when it has one, so `fill` agrees with `need`; else the tracks below the line.
+        let fill = [&est, &engine::estimate(&everything, target)]
+            .into_iter()
+            .find(|e| !e.approximate())
+            .and_then(|e| e.need);
         let notation = self.settings.key_notation;
         let rows: Vec<ViewRow> = timed
             .iter()
@@ -366,6 +374,7 @@ impl State {
             crosses_at: est.crosses_at,
             more: est.more,
             notes,
+            fill,
         }
     }
 }

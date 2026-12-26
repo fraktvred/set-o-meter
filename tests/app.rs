@@ -62,6 +62,31 @@ fn every_row_carries_its_key_bpm_and_the_jump_in_from_the_row_above() {
 }
 
 #[test]
+fn fill_is_where_the_line_ends_the_set_at_the_target() {
+    let api = demo(); // 24 tracks, 2:21 in all; the ----- ends the set after 12, at 1:11:56
+    api.read_playlist(&json!("1")).unwrap();
+    let mut fills = vec![];
+    for minutes in 1..=150 {
+        api.save_settings(&json!({ "target": minutes })).unwrap();
+        let view = api.view(None).unwrap();
+        let Some(fill) = view["fill"].as_i64() else {
+            assert!(api.view(Some(24)).unwrap()["total"].as_f64().unwrap() < minutes as f64 * 60.0);
+            continue;
+        };
+        // moving the line there reaches the target on the last track, and leaves nothing more to offer
+        let there = api.view(Some(fill)).unwrap();
+        assert!(there["total"].as_f64().unwrap() >= minutes as f64 * 60.0, "{minutes}");
+        assert_eq!(
+            (&there["need"], &there["fill"]),
+            (&json!(fill), &json!(fill)),
+            "{minutes}"
+        );
+        fills.push(fill);
+    }
+    assert!(fills.is_sorted() && fills[0] == 1 && fills.last() == Some(&24));
+}
+
+#[test]
 fn musical_notation_names_keys_by_their_notes() {
     let api = demo();
     api.save_settings(&json!({"keyNotation": "musical"})).unwrap();

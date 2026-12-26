@@ -131,7 +131,10 @@ names, small functions, comments that say why. Record every non-obvious decision
   playlist.
 - **Target estimate:** if the set already reaches the target, the track it crosses on; otherwise extrapolate from the
   average time each track adds after overlaps. Shown as "~39 tracks · ~29 more needed": the total, then the gap to
-  the set as it stands (user, 2026-12-04, replacing the design's "drag the line down N tracks").
+  the set as it stands (user, 2026-12-04, replacing the design's "drag the line down N tracks"). Beside it, "End
+  after track N" moves the line to the track that crosses the target (`View.fill`, user 2026-12-26): the set's own
+  crossing track, else one below the line, timed for real, so N can differ from the estimate's average. Hidden when
+  the line is there already or the whole playlist is too short.
 - **Jumps** (`engine::Jump`, user 2026-12-10): how each track follows the one above it. Tempo, from the library BPM
   (the tempo setting plays no part), relative: up to 2.5 % smooth, up to 6.5 % a stretch, more a clash (172 → 174,
   165 → 175, 135 → 175 are the user's examples, pinned in tests); half or double time counts as the same tempo. Key,

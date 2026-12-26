@@ -354,6 +354,9 @@ function renderTarget() {
     why = '~' + v.more + ' more needed';
   }
   $('need').textContent = need; $('needWhy').textContent = why;
+  // Moves the line for them, when the playlist holds enough tracks; hidden once the line is there.
+  $('fill').hidden = v.fill == null || v.fill === v.cut;
+  $('fill').textContent = 'End after track ' + v.fill;
   replay($('need'), 'f', changed('need', need));
 }
 async function setTarget(m) {
@@ -769,6 +772,7 @@ function wire() {
 
   $('less').onclick = () => setTarget(Math.max(15, S.settings.target - 5));
   $('more').onclick = () => setTarget(Math.min(180, S.settings.target + 5));
+  $('fill').onclick = () => setCut(S.view.fill, true);
   // Typing keeps a draft; it becomes the target on Enter or leaving the field, Esc puts the old value back.
   $('targetInput').onblur = e => { const v = parseInt(e.target.value, 10); if (Number.isFinite(v)) setTarget(v); else e.target.value = S.settings.target; };
   $('targetInput').onkeydown = e => {
