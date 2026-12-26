@@ -91,7 +91,8 @@ names, small functions, comments that say why. Record every non-obvious decision
   dropping the `Api` stops its watcher.
   The callback only means "look again": `Api::check` rereads and compares the shown playlist's tracks with what is
   shown; a change elsewhere only refreshes the picker's list quietly. "New cues on tracks …" names rows whose cues
-  changed (and rows added); other edits change the numbers without being named.
+  changed (and rows added), a removed track by its name (several are counted), or "order changed" when nothing else
+  was found (user, 2026-12-26); other edits (BPM, length, a moved -----) change the numbers without being named.
   A change with the window in front shows the stale bar (the user may be mid-drag); in the background it reloads by
   itself, as on focus, so a window kept on top over the DJ software follows its edits live (user, 2026-12-05). Every
   window focus calls `check`, and a change reloads by itself with the "Updated from …" note and the changed rows

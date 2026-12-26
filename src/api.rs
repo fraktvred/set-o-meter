@@ -145,6 +145,10 @@ struct PlaylistRead {
     line_reset: Option<String>,
     /// The status log: (label, value) lines.
     log: [[String; 2]; 7],
+    // Not in 1.x's answers, so last, as in `ViewRow`.
+    /// The names of the tracks that left, and whether those that stayed changed order (`line::Changes`).
+    removed: Vec<String>,
+    reordered: bool,
 }
 
 /// One read of the library (`Api::read`).
@@ -527,10 +531,10 @@ impl Api {
         let (Some(id), Some(tracks)) = (id, snap.tracks) else {
             return Ok(json!({"error": "gone"}));
         };
-        let (changed, added) = if state.playlist_id.as_deref() == Some(id) {
+        let changes = if state.playlist_id.as_deref() == Some(id) {
             line::compare(&state.tracks, &tracks)
         } else {
-            (vec![], vec![])
+            line::Changes::default()
         };
         state.tracks = tracks;
         state.playlist_id = Some(id.to_string());
@@ -562,10 +566,12 @@ impl Api {
         answer(PlaylistRead {
             view,
             playlists: playlists_json(&snap.playlists),
-            changed,
-            added,
+            changed: changes.changed,
+            added: changes.added,
             line_reset: reset,
             log,
+            removed: changes.removed,
+            reordered: changes.reordered,
         })
     }
 

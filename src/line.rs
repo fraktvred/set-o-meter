@@ -6,7 +6,7 @@
 //! twice). The line on the ----- default is never saved. Rows here are the playlist's tracks without its -----
 //! markers (`engine::split_entries`), and a cut is how many of them the set holds.
 
-use crate::engine::{split_entries, Entries};
+use crate::engine::{display_name, split_entries, Entries};
 use crate::readers::base::Track;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -28,20 +28,43 @@ pub fn keys(rows: &[Track]) -> Vec<(String, u64)> {
         .collect()
 }
 
-/// Rows of `after` whose cues changed since `before`, and rows that are new; both are a playlist's tracks as read.
-/// Other edits (length, BPM, title) still change the numbers but aren't named: the note says "new cues on tracks …".
-pub fn compare(before: &[Track], after: &[Track]) -> (Vec<usize>, Vec<usize>) {
+/// What a reload found, for the "Updated from …" note.
+#[derive(Debug, Default, PartialEq)]
+pub struct Changes {
+    /// Rows, as now, whose cues changed.
+    pub changed: Vec<usize>,
+    /// Rows, as now, that are new.
+    pub added: Vec<usize>,
+    /// The names of the tracks that left: they have no row any more.
+    pub removed: Vec<String>,
+    /// The tracks that stayed are in another order.
+    pub reordered: bool,
+}
+
+/// What changed from `before` to `after`, both a playlist's tracks as read. Other edits (length, BPM, title) still
+/// change the numbers but aren't named.
+pub fn compare(before: &[Track], after: &[Track]) -> Changes {
     let (before, after) = (split_entries(before).tracks, split_entries(after).tracks);
-    let by_key: HashMap<_, _> = keys(&before).into_iter().zip(&before).collect();
-    let (mut changed, mut added) = (Vec::new(), Vec::new());
-    for (i, (key, t)) in keys(&after).into_iter().zip(&after).enumerate() {
-        match by_key.get(&key) {
-            None => added.push(i),
-            Some(old) if old.cues != t.cues => changed.push(i),
-            Some(_) => {}
+    let (keys_before, keys_after) = (keys(&before), keys(&after));
+    let old: HashMap<_, _> = keys_before.iter().zip(before.iter().enumerate()).collect();
+    let mut found = Changes::default();
+    let mut stayed = Vec::new(); // where each track that stayed was before
+    for (i, (key, t)) in keys_after.iter().zip(&after).enumerate() {
+        let Some((was, old)) = old.get(key) else {
+            found.added.push(i);
+            continue;
+        };
+        stayed.push(*was);
+        if old.cues != t.cues {
+            found.changed.push(i);
         }
     }
-    (changed, added)
+    found.reordered = !stayed.is_sorted();
+    found.removed = (0..before.len())
+        .filter(|i| !stayed.contains(i))
+        .map(|i| display_name(&before[i]))
+        .collect();
+    found
 }
 
 /// Where a saved line puts the set end in the playlist as it is now.
@@ -159,6 +182,32 @@ mod tests {
         let before = vec![track("1", "a"), track("2", "b")];
         let mut after = vec![track("2", "b"), track("1", "a"), track("3", "new")];
         after[0].cues = vec![crate::readers::base::Cue::new("Hot cue A", 1.0, false)];
-        assert_eq!(compare(&before, &after), (vec![0], vec![2]));
+        let found = compare(&before, &after);
+        assert_eq!((found.changed, found.added), (vec![0], vec![2]));
+        assert!(found.removed.is_empty() && found.reordered);
+    }
+
+    #[test]
+    fn a_reload_names_tracks_that_left_and_tells_a_removal_from_a_reorder() {
+        let before = rows(); // a, b, a again, -----, c
+        let mut after = rows();
+        after.remove(1);
+        let gone = Changes {
+            removed: vec!["Invented - b".into()],
+            ..Changes::default()
+        };
+        assert_eq!(compare(&before, &after), gone);
+        // one of a track's two copies: the other stays
+        let mut once = rows();
+        once.remove(0);
+        assert_eq!(compare(&before, &once).removed, ["Invented - a"]);
+        assert_eq!(compare(&before, &before), Changes::default());
+        let mut swapped = rows();
+        swapped.swap(1, 4);
+        let reordered = Changes {
+            reordered: true,
+            ..Changes::default()
+        };
+        assert_eq!(compare(&before, &swapped), reordered);
     }
 }

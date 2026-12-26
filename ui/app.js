@@ -557,7 +557,9 @@ const now = () => { const d = new Date(); return pad2(d.getHours()) + ':' + pad2
 const trackList = ns => ns.length === 1 ? 'track ' + ns[0] : 'tracks ' + ns.slice(0, -1).join(', ') + ' and ' + ns.at(-1);
 function showUpdated(view) {
   const at = now(), changed = view.changed.map(i => i + 1), added = view.added.map(i => i + 1);
-  const what = [changed.length && 'new cues on ' + trackList(changed), added.length && trackList(added) + ' added'].filter(Boolean).join(', ');
+  const gone = view.removed, left = gone.length === 1 ? gone[0] : gone.length + ' tracks'; // several names wouldn't fit
+  const what = [changed.length && 'new cues on ' + trackList(changed), added.length && trackList(added) + ' added', gone.length && left + ' removed']
+    .filter(Boolean).join(', ') || (view.reordered && 'order changed');
   $('updatedNote').textContent = 'Updated from ' + libShort() + ' at ' + at + (what ? ': ' + what + '.' : '.');
   $('updatedNote').hidden = false;
   S.flip = S.flip === '1' ? '2' : '1'; // a different animation name each time, so the blink and glow replay
@@ -825,7 +827,7 @@ function onKey(e) {
 // The preview server (python -m set_o_meter.preview) can force a state the design shows, for screenshots.
 const FORCE = {
   stale: () => { $('stale').hidden = false; document.querySelector('#stale .libShort').textContent = libShort(); setStatus('#ff9e66', 'changed'); $('total').style.color = '#9a948e'; },
-  updated: () => showUpdated({ changed: [4, 6], added: [] }),
+  updated: () => showUpdated({ changed: [4, 6], added: [], removed: ['Osk - Low Orbit'], reordered: false }),
   lineReset: () => { $('notice').hidden = false; $('noticeText').innerHTML = lineResetText('Driftwerk', true); },
   gone: () => showMsg('gone'), dbChanged: () => showMsg('dbChanged'), noLibrary: () => showMsg('noLibrary'),
   libraryFailed: () => showMsg('libraryFailed', 'database is locked'), playlistFailed: () => showMsg('playlistFailed', 'a playlist entry without its track'),

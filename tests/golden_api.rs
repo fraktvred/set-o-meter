@@ -18,10 +18,10 @@ impl Shell for Recorder {
 }
 
 /// What 1.x never answered, wherever it sits: the row fields for key, BPM and the jumps between tracks (left out of
-/// every `rows`), and the settings for them (names nothing else uses).
+/// every `rows`), the settings for them, and what a reload found gone or moved (names nothing else uses).
 fn without_new_fields(answer: &mut Value) {
     const NEW_ROW: [&str; 6] = ["key", "bpm", "keyJump", "tempoJump", "tempoStep", "jump"];
-    const NEW_SETTINGS: [&str; 2] = ["showKeyBpm", "keyNotation"];
+    const NEW_ANYWHERE: [&str; 4] = ["showKeyBpm", "keyNotation", "removed", "reordered"];
     match answer {
         Value::Object(map) => {
             if let Some(Value::Array(rows)) = map.get_mut("rows") {
@@ -31,7 +31,7 @@ fn without_new_fields(answer: &mut Value) {
                     });
                 }
             }
-            NEW_SETTINGS.iter().for_each(|k| {
+            NEW_ANYWHERE.iter().for_each(|k| {
                 map.shift_remove(*k);
             });
             map.values_mut().for_each(without_new_fields);

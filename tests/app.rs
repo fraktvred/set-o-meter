@@ -261,6 +261,10 @@ fn a_reload_names_the_changed_and_added_rows() {
     let view = api.read_playlist(&json!("p")).unwrap();
     assert_eq!((&view["changed"], &view["added"]), (&json!([1]), &json!([3])));
     assert_eq!(api.check().unwrap()["changed"], false);
+    lib.lock().unwrap().titles = vec!["x", "a", "c"];
+    let view = api.read_playlist(&json!("p")).unwrap();
+    assert_eq!(view["removed"].as_array().unwrap().len(), 1);
+    assert_eq!(view["reordered"], true);
 }
 
 #[test]
