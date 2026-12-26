@@ -629,7 +629,7 @@ function renderSetup() {
   const sec = (id, visible) => { const el = $(id); el.hidden = !visible; el.style.cssText = settings ? 'gap:6px;padding-bottom:12px;border-bottom:1px solid rgba(248,245,242,.06)' : 'gap:6px'; };
   sec('libSec', settings || step === 'library'); sec('cueSec', settings || step === 'cues');
   sec('tempoSec', settings || step === 'tempo'); sec('fallbackSec', settings || step === 'tempo');
-  $('animSec').hidden = !settings; $('onTopSec').hidden = !settings;sec('sortSec', settings); sec('keySec', settings);
+  $('animSec').hidden = !settings; $('onTopSec').hidden = !settings; $('versionSec').hidden = !settings; sec('sortSec', settings); sec('keySec', settings);
   $('libHead').hidden = !settings; $('cueHead').hidden = !settings; $('tempoHead').hidden = !settings;
   $('modeSeg').hidden = !settings; $('modes').hidden = settings;
 
@@ -749,6 +749,7 @@ function wire() {
   $('rerun').onclick = () => { S.setup.mode = 'setup'; S.setup.step = 'library'; renderSetup(); };
   $('lookAgain').onclick = async () => { S.libs = await api().libraries(); renderSetup(); };
   $('changeLib').onclick = changeLibraryPath;
+  $('seeReleases').onclick = () => api().open_releases();
   $('anim').onclick = () => change({ startupSequence: !S.settings.startupSequence });
   $('keyBpm').onclick = () => change({ showKeyBpm: !S.settings.showKeyBpm });
   $('onTop').onclick = $('pin').onclick = toggleOnTop;
@@ -845,7 +846,7 @@ async function init() {
   S.pocketPage = [innerWidth, innerHeight];
   wire();
   const st = await api().start();
-  S.os = st.os; S.settings = st.settings; S.libs = st.libraries;
+  S.os = st.os; S.settings = st.settings; S.libs = st.libraries; $('version').textContent = st.version;
   renderPin();
   for (const el of document.querySelectorAll('.mod')) el.textContent = mod() + el.textContent;
   if (S.settings.setupDone && S.settings.library) await openLibrary(); else await openSetup('setup');

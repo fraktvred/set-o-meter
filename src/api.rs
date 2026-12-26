@@ -440,7 +440,8 @@ impl Api {
     pub fn start(&self) -> ApiResult {
         let state = self.lock();
         let libraries = libraries::available(state.settings.library.as_ref());
-        Ok(json!({"os": OS, "settings": state.settings.to_json(), "libraries": libraries}))
+        let version = env!("CARGO_PKG_VERSION");
+        Ok(json!({"os": OS, "settings": state.settings.to_json(), "libraries": libraries, "version": version}))
     }
 
     pub fn libraries(&self) -> ApiResult {

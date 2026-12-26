@@ -106,6 +106,8 @@ names, small functions, comments that say why. Record every non-obvious decision
   those; it polls every 30 s, guessed from the path).
 - macOS replays a folder's recent events when watching starts, so a watcher can fire once right after it starts;
   `check` turns that into nothing.
+- Settings ends with the version (`start` answers it, from `Cargo.toml`) and a link to the releases page (user,
+  2026-12-26). The app itself never looks for updates: it stays offline.
 - Setup lists all six programs. Each row carries its kind's `cueNames`, so Setup's cue step offers the chosen
   program's slots before any read. A kind not found where its program keeps it can still be picked, then pointed at
   its file with "Change…". A kind's `file_filter` names its extensions; Serato's `database V2` has none, so its
