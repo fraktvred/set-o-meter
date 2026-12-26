@@ -79,14 +79,16 @@ async function openLibrary() {
   show('loading'); setStatus('#8a6cff', 'reading');
   const boot = startLoading(sequence);
   S.software = ''; // the library may have changed since the last read: messages name the chosen one until this read
-  const lib = await api().open_library();
+  let lib;
+  try { lib = await api().open_library(); } catch (e) { stopLoading(); return showMsg('libraryFailed', errorText(e)); }
   if (lib.error) { stopLoading(); return showMsg(lib.error, lib.detail); }
   S.software = lib.software; S.cueNames = lib.cueNames; S.playlists = lib.playlists;
   boot.lines = [['library', lib.software]];
   if (!currentPlaylist()) S.pid = (S.playlists.find(p => p.id === lib.lastPlaylist) || S.playlists[0] || {}).id ?? null;
   setPickerLabel();
   if (!S.pid) { stopLoading(); return showMsg('noPlaylists'); }
-  const view = await api().read_playlist(S.pid);
+  let view;
+  try { view = await api().read_playlist(S.pid); } catch (e) { stopLoading(); return showMsg('playlistFailed', errorText(e)); }
   if (view.error) { stopLoading(); return showMsg(view.error, view.detail); }
   S.readLibrary = libKey();
   boot.lines = view.log || boot.lines; boot.view = view;
@@ -192,9 +194,20 @@ const MSG = {
     ($('pickerLabel').textContent.split(' / ').pop()) + ' was deleted in ' + libShort() + ' since Set-o-meter last read it. Pick another playlist to carry on.',
     [logLine('playlist', $('pickerLabel').textContent.split(' / ').pop()), logLine('now', 'not in ' + libShort())].join('\n'),
     [['Pick a playlist', 1, openPicker]], ['#ff9e66', 'playlist gone']],
+  // A read that broke partway: the call was rejected, unlike the answers above.
+  libraryFailed: detail => ['Your library couldn\'t be read',
+    'Reading your ' + libShort() + ' library stopped partway. Try again, or check the library in Settings.',
+    [logLine('library', 'found'), logLine('read', 'failed'), '', detail].join('\n'),
+    [['Settings', 0, () => openSetup('settings')], ['Try again', 1, openLibrary]], ['#ff9e66', "can't read"]],
+  playlistFailed: detail => ['This playlist couldn\'t be read',
+    'Reading ' + (currentPlaylist()?.path.at(-1) || 'it') + ' stopped partway. Try again, or pick another playlist.',
+    [logLine('playlist', 'found'), logLine('read', 'failed'), '', detail].join('\n'),
+    [['Try again', 0, () => switchPlaylist(S.pid)], ['Pick a playlist', 1, openPicker]], ['#ff9e66', "can't read"]],
   noPlaylists: () => ['No playlists yet', 'This library has no playlists. Make one in your DJ software, then look again.', '',
     [['Look again', 1, openLibrary]], ['#ff9e66', 'no playlists']],
 };
+// A rejected call: the window rejects with Rust's text, the preview with an Error.
+const errorText = e => String(e?.message ?? e);
 function showMsg(kind, detail) {
   const [title, text, log, actions, [lamp, status]] = MSG[kind](detail);
   show('msg'); setStatus(lamp, status);
@@ -203,6 +216,7 @@ function showMsg(kind, detail) {
     const b = document.createElement('button'); b.className = 'btn ' + (main ? 'main' : 'quiet'); b.textContent = label; b.onclick = act; return b;
   }));
   if (kind === 'gone') { $('pickerLabel').textContent = 'No playlist'; $('pickerBtn').style.boxShadow = 'inset 0 0 0 1px #8a6cff'; pickerDim(false); }
+  if (kind === 'playlistFailed') pickerDim(false);
 }
 async function useXml() {
   const path = await api().choose_file('rekordboxXml');
@@ -513,7 +527,8 @@ async function switchPlaylist(pid, updated) {
     $('sweep').hidden = false;
     if (!$('set').hidden) $('subtitle').textContent = 'Reading ' + currentPlaylist().path.at(-1) + '…';
   }, SLOW);
-  const view = await api().read_playlist(pid);
+  let view;
+  try { view = await api().read_playlist(pid); } catch (e) { view = { error: 'playlistFailed', detail: errorText(e) }; }
   clearTimeout(slow); $('sweep').hidden = true;
   if (view.error) return showMsg(view.error, view.detail);
   S.playlists = view.playlists; setPickerLabel();
@@ -797,6 +812,7 @@ const FORCE = {
   updated: () => showUpdated({ changed: [4, 6], added: [] }),
   lineReset: () => { $('notice').hidden = false; $('noticeText').innerHTML = lineResetText('Driftwerk', true); },
   gone: () => showMsg('gone'), dbChanged: () => showMsg('dbChanged'), noLibrary: () => showMsg('noLibrary'),
+  libraryFailed: () => showMsg('libraryFailed', 'database is locked'), playlistFailed: () => showMsg('playlistFailed', 'a playlist entry without its track'),
   picker: () => openPicker(), drives: () => renderDrives([{ name: 'DJ STICK', path: '' }, { name: 'Backup', path: '' }]), notesOpen: () => { S.warnOpen = true; renderWarns(); }, settings: () => openSetup('settings'),
   setup: () => openSetup('setup'), hover: () => setHov(2), drag: () => { S.dragging = true; setCut(S.cut + 1); },
 };

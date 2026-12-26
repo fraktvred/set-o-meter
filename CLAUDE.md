@@ -108,6 +108,9 @@ names, small functions, comments that say why. Record every non-obvious decision
   program's slots before any read. A kind not found where its program keeps it can still be picked, then pointed at
   its file with "Change…". A kind's `file_filter` names its extensions; Serato's `database V2` has none, so its
   filter is `*`. The "can't read" screen offers an XML export only for rekordbox; elsewhere "Choose file…".
+- A read that breaks partway (one orphaned playlist entry is enough) rejects the call instead of answering `error`.
+  `openLibrary` and `switchPlaylist` catch that and show `libraryFailed` / `playlistFailed`: before, the last
+  playlist's length stayed under the new playlist's name (user, 2026-12-26).
 
 ## How a set is timed
 

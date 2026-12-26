@@ -25,8 +25,8 @@ use std::time::{Duration, Instant};
 
 pub const RELEASES: &str = "https://github.com/fraktvred/set-o-meter/releases";
 
-/// What a call can fail with: the page's promise is rejected with this text. app.js has no `catch`, so nothing reads
-/// the wording.
+/// What a call can fail with: the page's promise is rejected with this text. For `open_library` and `read_playlist`
+/// app.js shows it on its "couldn't be read" screens; no code reads the wording.
 pub type ApiResult = Result<Value, String>;
 
 /// What the window does for the API. The preview and the tests have no window: `NoShell` does nothing, and never
